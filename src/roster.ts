@@ -1,0 +1,208 @@
+import { AppData, Result, Student, StudentInput, Tab } from "./types";
+import {
+  validateAttendanceDate,
+  validateStudentInput,
+  validateTabName,
+} from "./validation";
+
+let idCounter = 0;
+
+export function emptyAppData(): AppData {
+  return { tabs: [] };
+}
+
+export function createId(): string {
+  idCounter += 1;
+  return `${Date.now()}-${idCounter}`;
+}
+
+function tabNames(data: AppData): string[] {
+  return data.tabs.map((tab) => tab.name);
+}
+
+function findTab(data: AppData, tabId: string): Tab | undefined {
+  return data.tabs.find((tab) => tab.id === tabId);
+}
+
+function replaceStudent(
+  data: AppData,
+  tabId: string,
+  studentId: string,
+  updater: (student: Student) => Student
+): Result<AppData> {
+  const tab = findTab(data, tabId);
+  if (!tab) return { ok: false, error: "Không tìm thấy lớp" };
+  if (!tab.students.some((student) => student.id === studentId)) {
+    return { ok: false, error: "Không tìm thấy học sinh" };
+  }
+  return {
+    ok: true,
+    value: {
+      tabs: data.tabs.map((item) =>
+        item.id === tabId
+          ? {
+              ...item,
+              students: item.students.map((student) =>
+                student.id === studentId ? updater(student) : student
+              ),
+            }
+          : item
+      ),
+    },
+  };
+}
+
+export function addTab(data: AppData, name: string): Result<AppData> {
+  const validated = validateTabName(name, tabNames(data));
+  if (!validated.ok) return validated;
+  const tab: Tab = { id: createId(), name: validated.value, students: [] };
+  return { ok: true, value: { tabs: [...data.tabs, tab] } };
+}
+
+export function renameTab(data: AppData, tabId: string, name: string): Result<AppData> {
+  const tab = findTab(data, tabId);
+  if (!tab) return { ok: false, error: "Không tìm thấy lớp" };
+  const validated = validateTabName(name, tabNames(data), tab.name);
+  if (!validated.ok) return validated;
+  return {
+    ok: true,
+    value: {
+      tabs: data.tabs.map((item) =>
+        item.id === tabId ? { ...item, name: validated.value } : item
+      ),
+    },
+  };
+}
+
+export function deleteTab(data: AppData, tabId: string): Result<AppData> {
+  if (!findTab(data, tabId)) return { ok: false, error: "Không tìm thấy lớp" };
+  return { ok: true, value: { tabs: data.tabs.filter((tab) => tab.id !== tabId) } };
+}
+
+export function addStudent(
+  data: AppData,
+  tabId: string,
+  input: StudentInput
+): Result<AppData> {
+  if (!findTab(data, tabId)) return { ok: false, error: "Không tìm thấy lớp" };
+  const validated = validateStudentInput(input);
+  if (!validated.ok) return validated;
+  const student: Student = {
+    id: createId(),
+    ...validated.value,
+    attendanceDates: [],
+  };
+  return {
+    ok: true,
+    value: {
+      tabs: data.tabs.map((item) =>
+        item.id === tabId ? { ...item, students: [...item.students, student] } : item
+      ),
+    },
+  };
+}
+
+export function editStudent(
+  data: AppData,
+  tabId: string,
+  studentId: string,
+  input: StudentInput
+): Result<AppData> {
+  const validated = validateStudentInput(input);
+  if (!validated.ok) return validated;
+  return replaceStudent(data, tabId, studentId, (student) => ({
+    ...student,
+    ...validated.value,
+  }));
+}
+
+export function deleteStudent(
+  data: AppData,
+  tabId: string,
+  studentId: string
+): Result<AppData> {
+  const tab = findTab(data, tabId);
+  if (!tab) return { ok: false, error: "Không tìm thấy lớp" };
+  if (!tab.students.some((student) => student.id === studentId)) {
+    return { ok: false, error: "Không tìm thấy học sinh" };
+  }
+  return {
+    ok: true,
+    value: {
+      tabs: data.tabs.map((item) =>
+        item.id === tabId
+          ? {
+              ...item,
+              students: item.students.filter((student) => student.id !== studentId),
+            }
+          : item
+      ),
+    },
+  };
+}
+
+export function addAttendanceDate(
+  data: AppData,
+  tabId: string,
+  studentId: string,
+  isoDate: string
+): Result<AppData> {
+  const validated = validateAttendanceDate(isoDate);
+  if (!validated.ok) return validated;
+  const tab = findTab(data, tabId);
+  const student = tab?.students.find((item) => item.id === studentId);
+  if (!tab || !student) {
+    return { ok: false, error: !tab ? "Không tìm thấy lớp" : "Không tìm thấy học sinh" };
+  }
+  if (student.attendanceDates.includes(validated.value)) {
+    return { ok: false, error: "Ngày điểm danh đã tồn tại" };
+  }
+  return replaceStudent(data, tabId, studentId, (current) => ({
+    ...current,
+    attendanceDates: [...current.attendanceDates, validated.value].sort(),
+  }));
+}
+
+export function deleteAttendanceDate(
+  data: AppData,
+  tabId: string,
+  studentId: string,
+  isoDate: string
+): Result<AppData> {
+  return replaceStudent(data, tabId, studentId, (student) => ({
+    ...student,
+    attendanceDates: student.attendanceDates.filter((date) => date !== isoDate),
+  }));
+}
+
+export function toggleTodayAttendance(
+  data: AppData,
+  tabId: string,
+  studentId: string,
+  today: string
+): Result<AppData> {
+  const tab = findTab(data, tabId);
+  const student = tab?.students.find((item) => item.id === studentId);
+  if (!tab || !student) {
+    return { ok: false, error: !tab ? "Không tìm thấy lớp" : "Không tìm thấy học sinh" };
+  }
+  return student.attendanceDates.includes(today)
+    ? deleteAttendanceDate(data, tabId, studentId, today)
+    : addAttendanceDate(data, tabId, studentId, today);
+}
+
+export function studentsWithStt(students: Student[]): Array<Student & { stt: number }> {
+  return students.map((student, index) => ({ ...student, stt: index + 1 }));
+}
+
+export function sessionCount(student: Student): number {
+  return student.attendanceDates.length;
+}
+
+export function tuitionAmount(student: Student): number {
+  return sessionCount(student) * student.feePerSession;
+}
+
+export function isPresentOn(student: Student, isoDate: string): boolean {
+  return student.attendanceDates.includes(isoDate);
+}
