@@ -191,7 +191,7 @@ export function toggleTodayAttendance(
     : addAttendanceDate(data, tabId, studentId, today);
 }
 
-export function studentsWithStt(students: Student[]): Array<Student & { stt: number }> {
+export function studentsWithStt(students: Student[]): (Student & { stt: number })[] {
   return students.map((student, index) => ({ ...student, stt: index + 1 }));
 }
 
