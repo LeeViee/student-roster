@@ -1,0 +1,25 @@
+import AsyncStorage from "@react-native-async-storage/async-storage";
+import { addTab, emptyAppData } from "../src/roster";
+import { loadAppData, saveAppData, STORAGE_KEY } from "../src/storage";
+
+describe("storage", () => {
+  beforeEach(async () => {
+    await AsyncStorage.clear();
+  });
+
+  test("returns empty tabs when nothing is stored", async () => {
+    await expect(loadAppData()).resolves.toEqual({ tabs: [] });
+  });
+
+  test("returns empty tabs when stored data is unreadable", async () => {
+    await AsyncStorage.setItem(STORAGE_KEY, "{not-json");
+    await expect(loadAppData()).resolves.toEqual({ tabs: [] });
+  });
+
+  test("saves and reloads app data", async () => {
+    const created = addTab(emptyAppData(), "Đàn 1");
+    if (!created.ok) throw new Error("tab setup failed");
+    await saveAppData(created.value);
+    await expect(loadAppData()).resolves.toEqual(created.value);
+  });
+});
