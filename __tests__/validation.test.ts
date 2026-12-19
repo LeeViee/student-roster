@@ -1,5 +1,5 @@
 import { formatDisplayDate, parseDisplayDate, todayIso } from "../src/dates";
-import { formatMoney, parseFeeInput } from "../src/money";
+import { formatFeeInput, formatMoney, parseFeeInput } from "../src/money";
 import {
   validateAttendanceDate,
   validateStudentInput,
@@ -86,6 +86,17 @@ describe("money and dates", () => {
   test("formats money with dots", () => {
     expect(formatMoney(250000)).toBe("250.000");
     expect(formatMoney(0)).toBe("0");
+  });
+
+  test("defaults empty fee typing to 0", () => {
+    expect(formatFeeInput("")).toBe("0");
+  });
+
+  test("formats typed fees with thousand separators", () => {
+    expect(formatFeeInput("500")).toBe("500");
+    expect(formatFeeInput("1000")).toBe("1.000");
+    expect(formatFeeInput("50000")).toBe("50.000");
+    expect(formatFeeInput("50.000")).toBe("50.000");
   });
 
   test("rejects invalid fee", () => {

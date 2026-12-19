@@ -1,7 +1,7 @@
 import { useMemo, useState } from "react";
 import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 import { formatDisplayDate } from "../dates";
-import { formatMoney, parseFeeInput } from "../money";
+import { formatFeeInput, formatMoney, parseFeeInput } from "../money";
 import { strings } from "../strings";
 import { Student, StudentInput } from "../types";
 
@@ -32,7 +32,7 @@ export function StudentForm({
   const [schoolClass, setSchoolClass] = useState(initial?.schoolClass ?? "");
   const [phone, setPhone] = useState(initial?.phone ?? "");
   const [feeInput, setFeeInput] = useState(
-    initial ? formatMoney(initial.feePerSession) : ""
+    initial ? formatMoney(initial.feePerSession) : "0"
   );
   const [newDate, setNewDate] = useState("");
   const fee = parseFeeInput(feeInput);
@@ -86,7 +86,13 @@ export function StudentForm({
       </View>
       <View style={styles.card}>
         <Text style={styles.label}>{strings.fee}</Text>
-        <TextInput value={feeInput} onChangeText={setFeeInput} style={styles.input} placeholder="50.000" />
+        <TextInput
+          value={feeInput}
+          onChangeText={(text) => setFeeInput(formatFeeInput(text))}
+          style={styles.input}
+          placeholder="0"
+          keyboardType="numeric"
+        />
         <Text style={styles.tuition}>{strings.tuition} {formatMoney(tuition)}</Text>
       </View>
       {error ? <Text style={styles.error}>{error}</Text> : null}

@@ -15,3 +15,9 @@ export function formatMoney(value: number): string {
     .toString()
     .replace(/\B(?=(\d{3})+(?!\d))/g, ".");
 }
+
+export function formatFeeInput(raw: string): string {
+  const digits = raw.replace(/\D/g, "");
+  if (!digits) return "0";
+  return formatMoney(Number(digits));
+}
