@@ -277,7 +277,7 @@ export function RosterScreen() {
 }
 
 const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: "#f2f2f7" },
+  screen: { flex: 1, backgroundColor: "#f2f2f7", minHeight: "100%" },
   header: { paddingHorizontal: 16, paddingTop: 12, paddingBottom: 12, flexDirection: "row", justifyContent: "space-between", alignItems: "flex-end" },
   title: { fontSize: 28, fontWeight: "700" },
   subtitle: { color: "#8e8e93", marginTop: 2 },

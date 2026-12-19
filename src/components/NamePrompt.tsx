@@ -28,7 +28,7 @@ export function NamePrompt({ title, initial, error, onCancel, onSave }: Props) {
 }
 
 const styles = StyleSheet.create({
-  overlay: { ...StyleSheet.absoluteFill, backgroundColor: "rgba(0,0,0,0.35)", justifyContent: "center", padding: 24 },
+  overlay: { position: "absolute", top: 0, right: 0, bottom: 0, left: 0, backgroundColor: "rgba(0,0,0,0.35)", justifyContent: "center", padding: 24, zIndex: 20 },
   card: { backgroundColor: "#fff", borderRadius: 12, padding: 16, gap: 12 },
   title: { fontSize: 17, fontWeight: "700" },
   input: { borderWidth: 1, borderColor: "#e5e5ea", borderRadius: 8, padding: 10, fontSize: 16 },

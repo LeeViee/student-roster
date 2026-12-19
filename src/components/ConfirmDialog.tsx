@@ -22,7 +22,7 @@ export function ConfirmDialog({ message, onCancel, onConfirm }: Props) {
 }
 
 const styles = StyleSheet.create({
-  overlay: { ...StyleSheet.absoluteFill, backgroundColor: "rgba(0,0,0,0.35)", justifyContent: "center", padding: 24 },
+  overlay: { position: "absolute", top: 0, right: 0, bottom: 0, left: 0, backgroundColor: "rgba(0,0,0,0.35)", justifyContent: "center", padding: 24, zIndex: 20 },
   card: { backgroundColor: "#fff", borderRadius: 12, padding: 16, gap: 16 },
   message: { fontSize: 16 },
   actions: { flexDirection: "row", justifyContent: "space-between" },

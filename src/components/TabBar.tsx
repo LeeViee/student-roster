@@ -10,7 +10,12 @@ type Props = {
 
 export function TabBar({ tabs, selectedTabId, onSelect, onAdd }: Props) {
   return (
-    <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.row}>
+    <ScrollView
+      horizontal
+      showsHorizontalScrollIndicator={false}
+      style={styles.scroll}
+      contentContainerStyle={styles.row}
+    >
       {tabs.map((tab) => {
         const selected = tab.id === selectedTabId;
         return (
@@ -27,7 +32,8 @@ export function TabBar({ tabs, selectedTabId, onSelect, onAdd }: Props) {
 }
 
 const styles = StyleSheet.create({
-  row: { gap: 8, paddingHorizontal: 16, paddingBottom: 12 },
+  scroll: { flexGrow: 0, flexShrink: 0 },
+  row: { gap: 8, paddingHorizontal: 16, paddingBottom: 12, alignItems: "center" },
   tab: { backgroundColor: "#fff", borderColor: "#e5e5ea", borderWidth: 1, borderRadius: 18, paddingHorizontal: 14, paddingVertical: 7 },
   tabSelected: { backgroundColor: "#007aff", borderColor: "#007aff" },
   tabText: { fontSize: 15, color: "#1c1c1e" },
