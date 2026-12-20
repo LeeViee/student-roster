@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
-import { Pressable, SafeAreaView, StyleSheet, Text, View } from "react-native";
+import { Pressable, SafeAreaView, ScrollView, StyleSheet, Text, View } from "react-native";
+import { ClassSummary } from "../components/ClassSummary";
 import { ConfirmDialog } from "../components/ConfirmDialog";
 import { NamePrompt } from "../components/NamePrompt";
 import { StudentForm } from "../components/StudentForm";
@@ -16,6 +17,7 @@ import {
   editStudent,
   emptyAppData,
   renameTab,
+  setTabFee,
   toggleTodayAttendance,
 } from "../roster";
 import { loadAppData, saveAppData } from "../storage";
@@ -213,18 +215,27 @@ export function RosterScreen() {
             onAdd={() => setForm({ type: "add-tab" })}
           />
           {selectedTab ? (
-            <StudentTable
-              students={selectedTab.students}
-              today={today}
-              onToggleAttendance={(student) =>
-                apply(toggleTodayAttendance(data, selectedTab.id, student.id, today), selectedTab.id, false)
-              }
-              onEdit={(student) => setForm({ type: "edit-student", studentId: student.id })}
-              onAdd={() => {
-                setDraftDates([]);
-                setForm({ type: "add-student" });
-              }}
-            />
+            <ScrollView>
+              <StudentTable
+                students={selectedTab.students}
+                today={today}
+                onToggleAttendance={(student) =>
+                  apply(toggleTodayAttendance(data, selectedTab.id, student.id, today), selectedTab.id, false)
+                }
+                onEdit={(student) => setForm({ type: "edit-student", studentId: student.id })}
+                onAdd={() => {
+                  setDraftDates([]);
+                  setForm({ type: "add-student" });
+                }}
+              />
+              <ClassSummary
+                key={selectedTab.id}
+                tab={selectedTab}
+                onChangeFee={(feePerSession) =>
+                  apply(setTabFee(data, selectedTab.id, feePerSession), selectedTab.id, false)
+                }
+              />
+            </ScrollView>
           ) : null}
         </>
       )}

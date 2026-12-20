@@ -11,6 +11,7 @@ export type Tab = {
   id: string;
   name: string;
   students: Student[];
+  feePerSession: number | null;
 };
 
 export type AppData = {

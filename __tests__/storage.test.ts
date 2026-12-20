@@ -22,4 +22,16 @@ describe("storage", () => {
     await saveAppData(created.value);
     await expect(loadAppData()).resolves.toEqual(created.value);
   });
+
+  test("loads older tabs without a class fee as null", async () => {
+    await AsyncStorage.setItem(
+      STORAGE_KEY,
+      JSON.stringify({
+        tabs: [{ id: "tab-1", name: "Đàn 1", students: [] }],
+      })
+    );
+    await expect(loadAppData()).resolves.toEqual({
+      tabs: [{ id: "tab-1", name: "Đàn 1", students: [], feePerSession: null }],
+    });
+  });
 });

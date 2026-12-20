@@ -1,5 +1,12 @@
-import { formatDisplayDate, parseDisplayDate, todayIso } from "../src/dates";
-import { formatFeeInput, formatMoney, parseFeeInput } from "../src/money";
+import { formatDisplayDate, numberedAttendanceDates, parseDisplayDate, todayIso } from "../src/dates";
+import {
+  formatClassFeeInput,
+  formatCommaMoney,
+  formatFeeInput,
+  formatMoney,
+  parseClassFeeInput,
+  parseFeeInput,
+} from "../src/money";
 import {
   validateAttendanceDate,
   validateStudentInput,
@@ -106,9 +113,29 @@ describe("money and dates", () => {
     });
   });
 
+  test("keeps empty class fee as blank", () => {
+    expect(formatClassFeeInput("")).toBe("");
+    expect(parseClassFeeInput("")).toEqual({ ok: true, value: null });
+  });
+
+  test("formats class fees with comma thousand separators", () => {
+    expect(formatCommaMoney(1000)).toBe("1,000");
+    expect(formatClassFeeInput("1000")).toBe("1,000");
+    expect(formatClassFeeInput("1,000")).toBe("1,000");
+    expect(parseClassFeeInput("1,000")).toEqual({ ok: true, value: 1000 });
+  });
+
   test("formats today and display dates", () => {
     expect(todayIso(new Date("2026-12-19T08:00:00"))).toBe("2026-12-19");
     expect(formatDisplayDate("2026-12-19")).toBe("19/12/2026");
+  });
+
+  test("numbers attendance dates in chronological order", () => {
+    expect(numberedAttendanceDates(["2026-12-19", "2026-12-01", "2026-12-05"])).toEqual([
+      { stt: 1, isoDate: "2026-12-01" },
+      { stt: 2, isoDate: "2026-12-05" },
+      { stt: 3, isoDate: "2026-12-19" },
+    ]);
   });
 
   test("parses Vietnamese display dates", () => {

@@ -9,7 +9,9 @@ import {
   emptyAppData,
   isPresentOn,
   renameTab,
+  classSummary,
   sessionCount,
+  setTabFee,
   studentsWithStt,
   toggleTodayAttendance,
   tuitionAmount,
@@ -143,5 +145,58 @@ describe("roster", () => {
     expect(studentsWithStt(deleted.value.tabs[0].students)[0]).toEqual(
       expect.objectContaining({ stt: 1, fullName: "Trần Gia Bảo" })
     );
+  });
+
+  test("summarizes class totals and tuition from class fee", () => {
+    const data = setupStudent();
+    const tabId = data.tabs[0].id;
+    const second = addStudent(data, tabId, {
+      fullName: "Trần Gia Bảo",
+      schoolClass: "4A2",
+      phone: "0912888111",
+      feeInput: "",
+    });
+    if (!second.ok) throw new Error("second student setup failed");
+    const firstMarked = addAttendanceDate(
+      second.value,
+      tabId,
+      second.value.tabs[0].students[0].id,
+      "2026-12-01"
+    );
+    if (!firstMarked.ok) throw new Error("first attendance failed");
+    const bothMarked = addAttendanceDate(
+      firstMarked.value,
+      tabId,
+      firstMarked.value.tabs[0].students[1].id,
+      "2026-12-01"
+    );
+    if (!bothMarked.ok) throw new Error("second attendance failed");
+    const extraDay = addAttendanceDate(
+      bothMarked.value,
+      tabId,
+      bothMarked.value.tabs[0].students[0].id,
+      "2026-12-19"
+    );
+    if (!extraDay.ok) throw new Error("extra attendance failed");
+
+    expect(extraDay.value.tabs[0].feePerSession).toBeNull();
+    expect(classSummary(extraDay.value.tabs[0])).toEqual({
+      studentCount: 2,
+      teachingSessions: 2,
+      attendanceSessions: 3,
+      feePerSession: null,
+      tuition: 0,
+    });
+
+    const priced = setTabFee(extraDay.value, tabId, 1000);
+    expect(priced.ok).toBe(true);
+    if (!priced.ok) return;
+    expect(classSummary(priced.value.tabs[0])).toEqual({
+      studentCount: 2,
+      teachingSessions: 2,
+      attendanceSessions: 3,
+      feePerSession: 1000,
+      tuition: 3000,
+    });
   });
 });

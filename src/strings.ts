@@ -30,4 +30,9 @@ export const strings = {
   noDates: "Chưa có ngày nào",
   storageWriteError: "Không lưu được dữ liệu",
   datePlaceholder: "DD/MM/YYYY",
+  totalStudents: "Tổng số học sinh",
+  totalTeachingSessions: "Tổng số buổi dạy",
+  totalAttendanceSessions: "Tổng số buổi học sinh điểm danh",
+  classFee: "Số tiền",
+  classTuition: "Thành tiền",
 };

@@ -55,7 +55,12 @@ function replaceStudent(
 export function addTab(data: AppData, name: string): Result<AppData> {
   const validated = validateTabName(name, tabNames(data));
   if (!validated.ok) return validated;
-  const tab: Tab = { id: createId(), name: validated.value, students: [] };
+  const tab: Tab = {
+    id: createId(),
+    name: validated.value,
+    students: [],
+    feePerSession: null,
+  };
   return { ok: true, value: { tabs: [...data.tabs, tab] } };
 }
 
@@ -205,4 +210,44 @@ export function tuitionAmount(student: Student): number {
 
 export function isPresentOn(student: Student, isoDate: string): boolean {
   return student.attendanceDates.includes(isoDate);
+}
+
+export function classSummary(tab: Tab): {
+  studentCount: number;
+  teachingSessions: number;
+  attendanceSessions: number;
+  feePerSession: number | null;
+  tuition: number;
+} {
+  const teachingDates = new Set(
+    tab.students.flatMap((student) => student.attendanceDates)
+  );
+  const attendanceSessions = tab.students.reduce(
+    (total, student) => total + student.attendanceDates.length,
+    0
+  );
+  const feePerSession = tab.feePerSession ?? null;
+  return {
+    studentCount: tab.students.length,
+    teachingSessions: teachingDates.size,
+    attendanceSessions,
+    feePerSession,
+    tuition: (feePerSession ?? 0) * attendanceSessions,
+  };
+}
+
+export function setTabFee(
+  data: AppData,
+  tabId: string,
+  feePerSession: number | null
+): Result<AppData> {
+  if (!findTab(data, tabId)) return { ok: false, error: "Không tìm thấy lớp" };
+  return {
+    ok: true,
+    value: {
+      tabs: data.tabs.map((tab) =>
+        tab.id === tabId ? { ...tab, feePerSession } : tab
+      ),
+    },
+  };
 }

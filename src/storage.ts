@@ -21,11 +21,16 @@ function isStudent(value: unknown): value is Student {
 function isTab(value: unknown): value is Tab {
   if (!value || typeof value !== "object") return false;
   const tab = value as Tab;
+  const feeOk =
+    tab.feePerSession === undefined ||
+    tab.feePerSession === null ||
+    typeof tab.feePerSession === "number";
   return (
     typeof tab.id === "string" &&
     typeof tab.name === "string" &&
     Array.isArray(tab.students) &&
-    tab.students.every(isStudent)
+    tab.students.every(isStudent) &&
+    feeOk
   );
 }
 
@@ -35,12 +40,21 @@ function isAppData(value: unknown): value is AppData {
   return Array.isArray(data.tabs) && data.tabs.every(isTab);
 }
 
+function normalizeAppData(data: AppData): AppData {
+  return {
+    tabs: data.tabs.map((tab) => ({
+      ...tab,
+      feePerSession: typeof tab.feePerSession === "number" ? tab.feePerSession : null,
+    })),
+  };
+}
+
 export async function loadAppData(): Promise<AppData> {
   try {
     const raw = await AsyncStorage.getItem(STORAGE_KEY);
     if (!raw) return emptyAppData();
     const parsed: unknown = JSON.parse(raw);
-    return isAppData(parsed) ? parsed : emptyAppData();
+    return isAppData(parsed) ? normalizeAppData(parsed) : emptyAppData();
   } catch {
     return emptyAppData();
   }

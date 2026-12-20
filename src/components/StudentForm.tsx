@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
 import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
-import { formatDisplayDate } from "../dates";
+import { formatDisplayDate, numberedAttendanceDates } from "../dates";
 import { formatFeeInput, formatMoney, parseFeeInput } from "../money";
 import { strings } from "../strings";
 import { Student, StudentInput } from "../types";
@@ -37,7 +37,10 @@ export function StudentForm({
   const [newDate, setNewDate] = useState("");
   const fee = parseFeeInput(feeInput);
   const tuition = (fee.ok ? fee.value : 0) * attendanceDates.length;
-  const sortedDates = useMemo(() => [...attendanceDates].sort(), [attendanceDates]);
+  const numberedDates = useMemo(
+    () => numberedAttendanceDates(attendanceDates),
+    [attendanceDates]
+  );
 
   return (
     <ScrollView style={styles.wrap} contentContainerStyle={styles.content}>
@@ -60,10 +63,13 @@ export function StudentForm({
       </View>
       <View style={styles.card}>
         <Text style={styles.label}>{strings.attendanceDates}</Text>
-        {sortedDates.length === 0 ? <Text style={styles.muted}>{strings.noDates}</Text> : null}
-        {sortedDates.map((isoDate) => (
+        {numberedDates.length === 0 ? <Text style={styles.muted}>{strings.noDates}</Text> : null}
+        {numberedDates.map(({ stt, isoDate }) => (
           <View key={isoDate} style={styles.dateRow}>
-            <Text>{formatDisplayDate(isoDate)}</Text>
+            <View style={styles.dateLabel}>
+              <Text style={styles.dateStt}>{stt}</Text>
+              <Text>{formatDisplayDate(isoDate)}</Text>
+            </View>
             <Pressable onPress={() => onDeleteDate(isoDate)}>
               <Text style={styles.deleteText}>Xóa</Text>
             </Pressable>
@@ -116,7 +122,9 @@ const styles = StyleSheet.create({
   input: { fontSize: 16, paddingVertical: 6, borderBottomWidth: 1, borderBottomColor: "#f2f2f7" },
   readonly: { fontSize: 16 },
   muted: { color: "#8e8e93" },
-  dateRow: { flexDirection: "row", justifyContent: "space-between", paddingVertical: 6 },
+  dateRow: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", paddingVertical: 6 },
+  dateLabel: { flexDirection: "row", alignItems: "center", gap: 12 },
+  dateStt: { width: 24, color: "#8e8e93", fontSize: 16 },
   tuition: { marginTop: 8, fontWeight: "700", fontSize: 16 },
   error: { color: "#ff3b30", marginHorizontal: 16 },
   delete: { backgroundColor: "#fff", marginHorizontal: 16, marginTop: 8, borderRadius: 12, padding: 14, alignItems: "center" },
