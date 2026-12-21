@@ -18,6 +18,7 @@ export const strings = {
   editStudent: "Sửa học sinh",
   deleteStudent: "Xóa học sinh",
   confirmDeleteStudent: "Xóa học sinh này?",
+  confirmDeleteDate: "Xóa ngày điểm danh",
   confirmDeleteTab: "Xóa lớp này và toàn bộ học sinh trong lớp?",
   confirm: "Xóa",
   stt: "STT",

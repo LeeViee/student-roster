@@ -8,6 +8,7 @@ import { Student, StudentInput } from "../types";
 type Props = {
   mode: "add" | "edit";
   initial?: Student;
+  defaultFee?: number;
   attendanceDates: string[];
   error: string | null;
   onCancel: () => void;
@@ -20,6 +21,7 @@ type Props = {
 export function StudentForm({
   mode,
   initial,
+  defaultFee = 0,
   attendanceDates,
   error,
   onCancel,
@@ -32,7 +34,7 @@ export function StudentForm({
   const [schoolClass, setSchoolClass] = useState(initial?.schoolClass ?? "");
   const [phone, setPhone] = useState(initial?.phone ?? "");
   const [feeInput, setFeeInput] = useState(
-    initial ? formatMoney(initial.feePerSession) : "0"
+    initial ? formatMoney(initial.feePerSession) : formatMoney(defaultFee)
   );
   const [newDate, setNewDate] = useState("");
   const fee = parseFeeInput(feeInput);

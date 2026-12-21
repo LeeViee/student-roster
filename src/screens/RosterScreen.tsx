@@ -37,7 +37,8 @@ type FormState =
 type ConfirmState =
   | { type: "none" }
   | { type: "delete-tab" }
-  | { type: "delete-student"; studentId: string };
+  | { type: "delete-student"; studentId: string }
+  | { type: "delete-date"; isoDate: string };
 
 function firstSelection(data: AppData): { id: string | null; viewingHistory: boolean } {
   if (data.tabs[0]) return { id: data.tabs[0].id, viewingHistory: false };
@@ -150,6 +151,7 @@ export function RosterScreen() {
         <StudentForm
           mode={form.type === "add-student" ? "add" : "edit"}
           initial={editingStudent ?? undefined}
+          defaultFee={selectedTab.feePerSession ?? 0}
           attendanceDates={attendanceDates}
           error={error}
           onCancel={() => {
@@ -204,18 +206,7 @@ export function RosterScreen() {
               false
             );
           }}
-          onDeleteDate={async (isoDate) => {
-            if (form.type === "add-student") {
-              setDraftDates((current) => current.filter((date) => date !== isoDate));
-              return;
-            }
-            if (!editingStudent) return;
-            await apply(
-              deleteAttendanceDate(data, selectedTab.id, editingStudent.id, isoDate),
-              selectedTab.id,
-              false
-            );
-          }}
+          onDeleteDate={(isoDate) => setConfirm({ type: "delete-date", isoDate })}
           onDelete={
             form.type === "edit-student" && editingStudent
               ? () => setConfirm({ type: "delete-student", studentId: editingStudent.id })
@@ -227,6 +218,26 @@ export function RosterScreen() {
             message={strings.confirmDeleteStudent}
             onCancel={() => setConfirm({ type: "none" })}
             onConfirm={() => apply(deleteStudent(data, selectedTab.id, confirm.studentId), selectedTab.id)}
+          />
+        ) : null}
+        {confirm.type === "delete-date" ? (
+          <ConfirmDialog
+            message={`${strings.confirmDeleteDate} ${formatDisplayDate(confirm.isoDate)}?`}
+            onCancel={() => setConfirm({ type: "none" })}
+            onConfirm={async () => {
+              const isoDate = confirm.isoDate;
+              setConfirm({ type: "none" });
+              if (form.type === "add-student") {
+                setDraftDates((current) => current.filter((date) => date !== isoDate));
+                return;
+              }
+              if (!editingStudent) return;
+              await apply(
+                deleteAttendanceDate(data, selectedTab.id, editingStudent.id, isoDate),
+                selectedTab.id,
+                false
+              );
+            }}
           />
         ) : null}
       </View>

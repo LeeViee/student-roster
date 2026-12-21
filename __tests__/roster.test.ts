@@ -64,7 +64,7 @@ describe("roster", () => {
         fullName: "Nguyễn Minh Anh",
         schoolClass: "5A1",
         phone: "0901234567",
-        feePerSession: 50000,
+        feePerSession: 1000,
         attendanceDates: [],
       })
     );
@@ -279,5 +279,53 @@ describe("roster", () => {
       feePerSession: 1000,
       tuition: 3000,
     });
+  });
+
+  test("splits the class fee onto each student as fee times sessions", () => {
+    const data = setupStudent();
+    const tabId = data.tabs[0].id;
+    const second = addStudent(data, tabId, {
+      fullName: "Trần Gia Bảo",
+      schoolClass: "4A2",
+      phone: "0912888111",
+      feeInput: "0",
+    });
+    if (!second.ok) throw new Error("second student setup failed");
+    const firstMarked = addAttendanceDate(
+      second.value,
+      tabId,
+      second.value.tabs[0].students[0].id,
+      "2026-12-01"
+    );
+    if (!firstMarked.ok) throw new Error("first attendance failed");
+    const bothMarked = addAttendanceDate(
+      firstMarked.value,
+      tabId,
+      firstMarked.value.tabs[0].students[1].id,
+      "2026-12-01"
+    );
+    if (!bothMarked.ok) throw new Error("second attendance failed");
+    const extraDay = addAttendanceDate(
+      bothMarked.value,
+      tabId,
+      bothMarked.value.tabs[0].students[0].id,
+      "2026-12-19"
+    );
+    if (!extraDay.ok) throw new Error("extra attendance failed");
+
+    const priced = setTabFee(extraDay.value, tabId, 20000);
+    expect(priced.ok).toBe(true);
+    if (!priced.ok) return;
+    const students = priced.value.tabs[0].students;
+    expect(students.map((student) => student.feePerSession)).toEqual([20000, 20000]);
+    expect(tuitionAmount(students[0])).toBe(40000);
+    expect(tuitionAmount(students[1])).toBe(20000);
+
+    const cleared = setTabFee(priced.value, tabId, null);
+    expect(cleared.ok).toBe(true);
+    if (!cleared.ok) return;
+    expect(cleared.value.tabs[0].students.map((student) => student.feePerSession)).toEqual([
+      0, 0,
+    ]);
   });
 });

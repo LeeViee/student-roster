@@ -283,7 +283,16 @@ export function setTabFee(
     value: withTabs(
       data,
       data.tabs.map((tab) =>
-        tab.id === tabId ? { ...tab, feePerSession } : tab
+        tab.id === tabId
+          ? {
+              ...tab,
+              feePerSession,
+              students: tab.students.map((student) => ({
+                ...student,
+                feePerSession: feePerSession ?? 0,
+              })),
+            }
+          : tab
       )
     ),
   };
