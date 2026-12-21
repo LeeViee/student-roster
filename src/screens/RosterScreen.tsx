@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { Pressable, SafeAreaView, ScrollView, StyleSheet, Text, View } from "react-native";
+import { AppState, Pressable, SafeAreaView, ScrollView, StyleSheet, Text, View } from "react-native";
 import { ClassSummary } from "../components/ClassSummary";
 import { ConfirmDialog } from "../components/ConfirmDialog";
 import { HistoryList } from "../components/HistoryList";
@@ -45,7 +45,7 @@ function firstSelection(data: AppData): { id: string | null; viewingHistory: boo
 }
 
 export function RosterScreen() {
-  const today = todayIso();
+  const [today, setToday] = useState(todayIso);
   const [data, setData] = useState<AppData>(emptyAppData());
   const [selectedTabId, setSelectedTabId] = useState<string | null>(null);
   const [viewingHistory, setViewingHistory] = useState(false);
@@ -64,6 +64,22 @@ export function RosterScreen() {
       setViewingHistory(selection.viewingHistory);
       setHistoryOpen(false);
     });
+  }, []);
+
+  useEffect(() => {
+    const refreshToday = () => {
+      const next = todayIso();
+      setToday((current) => (current === next ? current : next));
+    };
+    refreshToday();
+    const timer = setInterval(refreshToday, 30000);
+    const subscription = AppState.addEventListener("change", (state) => {
+      if (state === "active") refreshToday();
+    });
+    return () => {
+      clearInterval(timer);
+      subscription.remove();
+    };
   }, []);
 
   const selectedTab = useMemo(() => {
@@ -262,7 +278,7 @@ export function RosterScreen() {
             setViewingHistory(false);
             setSelectedTabId(tabId);
           }}
-          onAdd={() => setForm({ type: "add-tab" })}
+          onAdd={historyOpen ? undefined : () => setForm({ type: "add-tab" })}
         />
       )}
       <ScrollView>
@@ -287,9 +303,15 @@ export function RosterScreen() {
               students={selectedTab.students}
               today={today}
               readOnly={viewingHistory}
-              onToggleAttendance={(student) =>
-                apply(toggleTodayAttendance(data, selectedTab.id, student.id, today), selectedTab.id, false)
-              }
+              onToggleAttendance={(student) => {
+                const currentToday = todayIso();
+                setToday(currentToday);
+                apply(
+                  toggleTodayAttendance(data, selectedTab.id, student.id, currentToday),
+                  selectedTab.id,
+                  false
+                );
+              }}
               onEdit={(student) => setForm({ type: "edit-student", studentId: student.id })}
               onAdd={() => {
                 setDraftDates([]);

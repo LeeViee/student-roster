@@ -1,3 +1,4 @@
+import { useRef } from "react";
 import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { isPresentOn, sessionCount, studentsWithStt } from "../roster";
 import { strings } from "../strings";
@@ -11,6 +12,33 @@ type Props = {
   onEdit: (student: Student) => void;
   onAdd: () => void;
 };
+
+function StudentName({
+  student,
+  onEdit,
+}: {
+  student: Student;
+  onEdit: (student: Student) => void;
+}) {
+  const lastTap = useRef(0);
+
+  return (
+    <Pressable
+      onPress={() => {
+        const now = Date.now();
+        if (now - lastTap.current < 500) {
+          lastTap.current = 0;
+          onEdit(student);
+          return;
+        }
+        lastTap.current = now;
+      }}
+      style={styles.name}
+    >
+      <Text style={[styles.cell, styles.nameText]}>{student.fullName}</Text>
+    </Pressable>
+  );
+}
 
 export function StudentTable({
   students,
@@ -27,10 +55,10 @@ export function StudentTable({
         <View style={[styles.row, styles.header]}>
           <Text style={[styles.cell, styles.stt]}>{strings.stt}</Text>
           <Text style={[styles.cell, styles.name]}>{strings.fullName}</Text>
+          <Text style={[styles.cell, styles.attendance]}>{strings.attendance}</Text>
           <Text style={[styles.cell, styles.school]}>{strings.schoolClass}</Text>
           <Text style={[styles.cell, styles.phone]}>{strings.phone}</Text>
           <Text style={[styles.cell, styles.sessions]}>{strings.sessions}</Text>
-          <Text style={[styles.cell, styles.attendance]}>{strings.attendance}</Text>
           {readOnly ? null : <Text style={[styles.cell, styles.edit]} />}
         </View>
         {rows.map((student) => {
@@ -43,10 +71,11 @@ export function StudentTable({
           return (
             <View key={student.id} style={styles.row}>
               <Text style={[styles.cell, styles.stt]}>{student.stt}</Text>
-              <Text style={[styles.cell, styles.name]}>{student.fullName}</Text>
-              <Text style={[styles.cell, styles.school]}>{student.schoolClass}</Text>
-              <Text style={[styles.cell, styles.phone]}>{student.phone}</Text>
-              <Text style={[styles.cell, styles.sessions]}>{sessionCount(student)}</Text>
+              {readOnly ? (
+                <Text style={[styles.cell, styles.name]}>{student.fullName}</Text>
+              ) : (
+                <StudentName student={student} onEdit={onEdit} />
+              )}
               {readOnly ? (
                 <View style={styles.attendance}>{check}</View>
               ) : (
@@ -54,6 +83,9 @@ export function StudentTable({
                   {check}
                 </Pressable>
               )}
+              <Text style={[styles.cell, styles.school]}>{student.schoolClass}</Text>
+              <Text style={[styles.cell, styles.phone]}>{student.phone}</Text>
+              <Text style={[styles.cell, styles.sessions]}>{sessionCount(student)}</Text>
               {readOnly ? null : (
                 <Pressable onPress={() => onEdit(student)} style={styles.edit}>
                   <Text style={styles.editText}>{strings.edit}</Text>
@@ -79,6 +111,7 @@ const styles = StyleSheet.create({
   cell: { fontSize: 14, color: "#1c1c1e" },
   stt: { width: 48 },
   name: { width: 180 },
+  nameText: { color: "#007aff" },
   school: { width: 70 },
   phone: { width: 140 },
   sessions: { width: 80 },

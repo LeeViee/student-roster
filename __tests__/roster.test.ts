@@ -156,6 +156,33 @@ describe("roster", () => {
     expect(tuitionAmount(unmarked.value.tabs[0].students[0])).toBe(0);
   });
 
+  test("does not mark a new day until attendance is checked", () => {
+    const data = setupStudent();
+    const tabId = data.tabs[0].id;
+    const studentId = data.tabs[0].students[0].id;
+    const marked = toggleTodayAttendance(data, tabId, studentId, "2026-12-19");
+    expect(marked.ok).toBe(true);
+    if (!marked.ok) return;
+
+    const previous = marked.value.tabs[0].students[0];
+    expect(isPresentOn(previous, "2026-12-20")).toBe(false);
+    expect(sessionCount(previous)).toBe(1);
+    expect(previous.attendanceDates).toEqual(["2026-12-19"]);
+
+    const nextDay = toggleTodayAttendance(
+      marked.value,
+      tabId,
+      studentId,
+      "2026-12-20"
+    );
+    expect(nextDay.ok).toBe(true);
+    if (!nextDay.ok) return;
+    const updated = nextDay.value.tabs[0].students[0];
+    expect(isPresentOn(updated, "2026-12-20")).toBe(true);
+    expect(sessionCount(updated)).toBe(2);
+    expect(updated.attendanceDates).toEqual(["2026-12-19", "2026-12-20"]);
+  });
+
   test("adds and deletes attendance dates without duplicates", () => {
     const data = setupStudent();
     const tabId = data.tabs[0].id;
