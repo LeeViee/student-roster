@@ -5,6 +5,7 @@ import {
   deleteAttendanceDate,
   deleteStudent,
   deleteTab,
+  duplicateTab,
   editStudent,
   emptyAppData,
   isPresentOn,
@@ -36,6 +37,59 @@ describe("roster", () => {
     expect(data.tabs[0].students).toHaveLength(1);
     expect(data.tabs[0].students[0].feePerSession).toBe(50000);
     expect(data.tabs[0].students[0].attendanceDates).toEqual([]);
+  });
+
+  test("duplicates a tab with students and cleared attendance", () => {
+    const data = setupStudent();
+    const tabId = data.tabs[0].id;
+    const marked = addAttendanceDate(data, tabId, data.tabs[0].students[0].id, "2026-12-01");
+    if (!marked.ok) throw new Error("attendance setup failed");
+    const priced = setTabFee(marked.value, tabId, 1000);
+    if (!priced.ok) throw new Error("fee setup failed");
+
+    expect(duplicateTab(priced.value, tabId, "Đàn 1")).toEqual({
+      ok: false,
+      error: "Tên lớp đã tồn tại",
+    });
+
+    const duplicated = duplicateTab(priced.value, tabId, "Đàn tháng 2");
+    expect(duplicated.ok).toBe(true);
+    if (!duplicated.ok) return;
+    expect(duplicated.value.tabs.map((tab) => tab.name)).toEqual(["Đàn tháng 2"]);
+    expect(duplicated.value.history.map((tab) => tab.name)).toEqual(["Đàn 1"]);
+    expect(duplicated.value.history[0].students[0].attendanceDates).toEqual(["2026-12-01"]);
+    expect(duplicated.value.tabs[0].feePerSession).toBe(1000);
+    expect(duplicated.value.tabs[0].students[0]).toEqual(
+      expect.objectContaining({
+        fullName: "Nguyễn Minh Anh",
+        schoolClass: "5A1",
+        phone: "0901234567",
+        feePerSession: 50000,
+        attendanceDates: [],
+      })
+    );
+    expect(duplicated.value.tabs[0].students[0].id).not.toBe(
+      duplicated.value.history[0].students[0].id
+    );
+
+    expect(addTab(duplicated.value, "Đàn 1")).toEqual({
+      ok: false,
+      error: "Tên lớp đã tồn tại",
+    });
+    const added = addTab(duplicated.value, "Múa");
+    expect(added.ok).toBe(true);
+    if (!added.ok) return;
+    expect(added.value.history.map((tab) => tab.name)).toEqual(["Đàn 1"]);
+    expect(added.value.tabs.map((tab) => tab.name)).toEqual(["Múa", "Đàn tháng 2"]);
+  });
+
+  test("adds a new tab at the beginning", () => {
+    const first = addTab(emptyAppData(), "Đàn 1");
+    if (!first.ok) throw new Error("tab setup failed");
+    const second = addTab(first.value, "Múa");
+    expect(second.ok).toBe(true);
+    if (!second.ok) return;
+    expect(second.value.tabs.map((tab) => tab.name)).toEqual(["Múa", "Đàn 1"]);
   });
 
   test("renames a tab", () => {

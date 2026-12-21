@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { Pressable, SafeAreaView, ScrollView, StyleSheet, Text, View } from "react-native";
 import { ClassSummary } from "../components/ClassSummary";
 import { ConfirmDialog } from "../components/ConfirmDialog";
+import { HistoryList } from "../components/HistoryList";
 import { NamePrompt } from "../components/NamePrompt";
 import { StudentForm } from "../components/StudentForm";
 import { StudentTable } from "../components/StudentTable";
@@ -14,6 +15,7 @@ import {
   deleteAttendanceDate,
   deleteStudent,
   deleteTab,
+  duplicateTab,
   editStudent,
   emptyAppData,
   renameTab,
@@ -28,6 +30,7 @@ type FormState =
   | { type: "none" }
   | { type: "add-tab" }
   | { type: "rename-tab" }
+  | { type: "duplicate-tab" }
   | { type: "add-student" }
   | { type: "edit-student"; studentId: string };
 
@@ -36,10 +39,17 @@ type ConfirmState =
   | { type: "delete-tab" }
   | { type: "delete-student"; studentId: string };
 
+function firstSelection(data: AppData): { id: string | null; viewingHistory: boolean } {
+  if (data.tabs[0]) return { id: data.tabs[0].id, viewingHistory: false };
+  return { id: null, viewingHistory: false };
+}
+
 export function RosterScreen() {
   const today = todayIso();
   const [data, setData] = useState<AppData>(emptyAppData());
   const [selectedTabId, setSelectedTabId] = useState<string | null>(null);
+  const [viewingHistory, setViewingHistory] = useState(false);
+  const [historyOpen, setHistoryOpen] = useState(false);
   const [form, setForm] = useState<FormState>({ type: "none" });
   const [confirm, setConfirm] = useState<ConfirmState>({ type: "none" });
   const [error, setError] = useState<string | null>(null);
@@ -48,25 +58,43 @@ export function RosterScreen() {
 
   useEffect(() => {
     loadAppData().then((loaded) => {
+      const selection = firstSelection(loaded);
       setData(loaded);
-      setSelectedTabId(loaded.tabs[0]?.id ?? null);
+      setSelectedTabId(selection.id);
+      setViewingHistory(selection.viewingHistory);
+      setHistoryOpen(false);
     });
   }, []);
 
-  const selectedTab = useMemo(
-    () => data.tabs.find((tab) => tab.id === selectedTabId) ?? null,
-    [data.tabs, selectedTabId]
-  );
+  const selectedTab = useMemo(() => {
+    const source = viewingHistory ? data.history : data.tabs;
+    return source.find((tab) => tab.id === selectedTabId) ?? null;
+  }, [data.history, data.tabs, selectedTabId, viewingHistory]);
   const editingStudent =
     form.type === "edit-student"
       ? selectedTab?.students.find((student) => student.id === form.studentId) ?? null
       : null;
 
-  async function persist(next: AppData, nextSelectedId: string | null, closeForm = true) {
+  function openHistory() {
+    setHistoryOpen(true);
+    setViewingHistory(false);
+    setForm({ type: "none" });
+    setConfirm({ type: "none" });
+    setError(null);
+  }
+
+  async function persist(
+    next: AppData,
+    nextSelectedId: string | null,
+    closeForm = true,
+    nextViewingHistory = false
+  ) {
     try {
       await saveAppData(next);
       setData(next);
       setSelectedTabId(nextSelectedId);
+      setViewingHistory(nextViewingHistory);
+      setHistoryOpen(nextViewingHistory);
       setBanner(null);
       setError(null);
       if (closeForm) {
@@ -79,15 +107,24 @@ export function RosterScreen() {
     }
   }
 
-  async function apply(result: Result<AppData>, nextSelectedId: string | null, closeForm = true) {
+  async function apply(
+    result: Result<AppData>,
+    nextSelectedId: string | null,
+    closeForm = true,
+    nextViewingHistory = viewingHistory
+  ) {
     if (!result.ok) {
       setError(result.error);
       return;
     }
-    await persist(result.value, nextSelectedId, closeForm);
+    await persist(result.value, nextSelectedId, closeForm, nextViewingHistory);
   }
 
-  if ((form.type === "add-student" || form.type === "edit-student") && selectedTab) {
+  if (
+    (form.type === "add-student" || form.type === "edit-student") &&
+    selectedTab &&
+    !viewingHistory
+  ) {
     const attendanceDates =
       form.type === "edit-student" && editingStudent
         ? editingStudent.attendanceDates
@@ -180,23 +217,33 @@ export function RosterScreen() {
     );
   }
 
+  const showActiveActions = Boolean(selectedTab && !viewingHistory && !historyOpen);
+
   return (
     <SafeAreaView style={styles.screen}>
       <View style={styles.header}>
-        <View>
-          <Text style={styles.title}>{strings.appTitle}</Text>
+        <View style={styles.headerTitle}>
+          <Text style={styles.title} numberOfLines={1}>{strings.appTitle}</Text>
           <Text style={styles.subtitle}>{strings.todayPrefix} {formatDisplayDate(today)}</Text>
         </View>
-        {selectedTab ? (
-          <View style={styles.headerActions}>
-            <Pressable onPress={() => setForm({ type: "rename-tab" })}>
-              <Text style={styles.link}>{strings.renameTab}</Text>
-            </Pressable>
-            <Pressable onPress={() => setConfirm({ type: "delete-tab" })}>
-              <Text style={styles.delete}>{strings.deleteTab}</Text>
-            </Pressable>
-          </View>
-        ) : null}
+        <View style={styles.headerActions}>
+          <Pressable onPress={openHistory} style={[styles.actionButton, historyOpen && styles.actionButtonOn]}>
+            <Text style={[styles.actionButtonText, historyOpen && styles.actionButtonTextOn]}>{strings.history}</Text>
+          </Pressable>
+          {showActiveActions ? (
+            <>
+              <Pressable onPress={() => setForm({ type: "rename-tab" })} style={styles.actionButton}>
+                <Text style={styles.actionButtonText}>{strings.renameTab}</Text>
+              </Pressable>
+              <Pressable onPress={() => setForm({ type: "duplicate-tab" })} style={styles.actionButton}>
+                <Text style={styles.actionButtonText}>{strings.duplicateTab}</Text>
+              </Pressable>
+              <Pressable onPress={() => setConfirm({ type: "delete-tab" })} style={[styles.actionButton, styles.deleteButton]}>
+                <Text style={styles.deleteButtonText}>{strings.deleteTab}</Text>
+              </Pressable>
+            </>
+          ) : null}
+        </View>
       </View>
       {banner ? <Text style={styles.banner}>{banner}</Text> : null}
       {data.tabs.length === 0 ? (
@@ -207,38 +254,59 @@ export function RosterScreen() {
           </Pressable>
         </View>
       ) : (
-        <>
-          <TabBar
-            tabs={data.tabs}
-            selectedTabId={selectedTabId}
-            onSelect={setSelectedTabId}
-            onAdd={() => setForm({ type: "add-tab" })}
-          />
-          {selectedTab ? (
-            <ScrollView>
-              <StudentTable
-                students={selectedTab.students}
-                today={today}
-                onToggleAttendance={(student) =>
-                  apply(toggleTodayAttendance(data, selectedTab.id, student.id, today), selectedTab.id, false)
-                }
-                onEdit={(student) => setForm({ type: "edit-student", studentId: student.id })}
-                onAdd={() => {
-                  setDraftDates([]);
-                  setForm({ type: "add-student" });
-                }}
-              />
-              <ClassSummary
-                key={selectedTab.id}
-                tab={selectedTab}
-                onChangeFee={(feePerSession) =>
-                  apply(setTabFee(data, selectedTab.id, feePerSession), selectedTab.id, false)
-                }
-              />
-            </ScrollView>
-          ) : null}
-        </>
+        <TabBar
+          tabs={data.tabs}
+          selectedTabId={historyOpen ? null : selectedTabId}
+          onSelect={(tabId) => {
+            setHistoryOpen(false);
+            setViewingHistory(false);
+            setSelectedTabId(tabId);
+          }}
+          onAdd={() => setForm({ type: "add-tab" })}
+        />
       )}
+      <ScrollView>
+        {historyOpen && !viewingHistory ? (
+          data.history.length === 0 ? (
+            <Text style={styles.historyEmpty}>{strings.historyEmpty}</Text>
+          ) : (
+            <HistoryList
+              tabs={data.history}
+              selectedTabId={null}
+              onSelect={(tabId) => {
+                setHistoryOpen(true);
+                setViewingHistory(true);
+                setSelectedTabId(tabId);
+              }}
+            />
+          )
+        ) : selectedTab ? (
+          <>
+            {viewingHistory ? <Text style={styles.historyNote}>{strings.historyReadOnly}</Text> : null}
+            <StudentTable
+              students={selectedTab.students}
+              today={today}
+              readOnly={viewingHistory}
+              onToggleAttendance={(student) =>
+                apply(toggleTodayAttendance(data, selectedTab.id, student.id, today), selectedTab.id, false)
+              }
+              onEdit={(student) => setForm({ type: "edit-student", studentId: student.id })}
+              onAdd={() => {
+                setDraftDates([]);
+                setForm({ type: "add-student" });
+              }}
+            />
+            <ClassSummary
+              key={selectedTab.id}
+              tab={selectedTab}
+              readOnly={viewingHistory}
+              onChangeFee={(feePerSession) =>
+                apply(setTabFee(data, selectedTab.id, feePerSession), selectedTab.id, false)
+              }
+            />
+          </>
+        ) : null}
+      </ScrollView>
       {form.type === "add-tab" ? (
         <NamePrompt
           title={strings.addTab}
@@ -253,11 +321,30 @@ export function RosterScreen() {
               setError(result.error);
               return;
             }
-            await persist(result.value, result.value.tabs[result.value.tabs.length - 1].id);
+            await persist(result.value, result.value.tabs[0].id);
           }}
         />
       ) : null}
-      {form.type === "rename-tab" && selectedTab ? (
+      {form.type === "duplicate-tab" && selectedTab && !viewingHistory ? (
+        <NamePrompt
+          title={strings.duplicateTab}
+          initial={selectedTab.name}
+          error={error}
+          onCancel={() => {
+            setForm({ type: "none" });
+            setError(null);
+          }}
+          onSave={async (name) => {
+            const result = duplicateTab(data, selectedTab.id, name);
+            if (!result.ok) {
+              setError(result.error);
+              return;
+            }
+            await persist(result.value, result.value.tabs[0].id);
+          }}
+        />
+      ) : null}
+      {form.type === "rename-tab" && selectedTab && !viewingHistory ? (
         <NamePrompt
           title={strings.renameTab}
           initial={selectedTab.name}
@@ -269,7 +356,7 @@ export function RosterScreen() {
           onSave={(name) => apply(renameTab(data, selectedTab.id, name), selectedTab.id)}
         />
       ) : null}
-      {confirm.type === "delete-tab" && selectedTab ? (
+      {confirm.type === "delete-tab" && selectedTab && !viewingHistory ? (
         <ConfirmDialog
           message={strings.confirmDeleteTab}
           onCancel={() => setConfirm({ type: "none" })}
@@ -279,7 +366,8 @@ export function RosterScreen() {
               setError(result.error);
               return;
             }
-            await persist(result.value, result.value.tabs[0]?.id ?? null);
+            const selection = firstSelection(result.value);
+            await persist(result.value, selection.id, true, selection.viewingHistory);
           }}
         />
       ) : null}
@@ -289,15 +377,44 @@ export function RosterScreen() {
 
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: "#f2f2f7", minHeight: "100%" },
-  header: { paddingHorizontal: 16, paddingTop: 12, paddingBottom: 12, flexDirection: "row", justifyContent: "space-between", alignItems: "flex-end" },
+  header: {
+    paddingHorizontal: 16,
+    paddingTop: 12,
+    paddingBottom: 12,
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
+    gap: 12,
+  },
+  headerTitle: { flexShrink: 0 },
   title: { fontSize: 28, fontWeight: "700" },
   subtitle: { color: "#8e8e93", marginTop: 2 },
-  headerActions: { flexDirection: "row", gap: 12 },
-  link: { color: "#007aff", fontSize: 15 },
-  delete: { color: "#ff3b30", fontSize: 15 },
-  empty: { flex: 1, alignItems: "center", justifyContent: "center", gap: 16, padding: 24 },
+  headerActions: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    justifyContent: "flex-end",
+    alignItems: "center",
+    gap: 6,
+    flexShrink: 1,
+  },
+  actionButton: {
+    backgroundColor: "#fff",
+    borderWidth: 1,
+    borderColor: "#007aff",
+    borderRadius: 10,
+    paddingHorizontal: 10,
+    paddingVertical: 7,
+  },
+  actionButtonOn: { backgroundColor: "#007aff", borderColor: "#007aff" },
+  actionButtonText: { color: "#007aff", fontSize: 14, fontWeight: "600" },
+  actionButtonTextOn: { color: "#fff" },
+  deleteButton: { borderColor: "#ff3b30" },
+  deleteButtonText: { color: "#ff3b30", fontSize: 14, fontWeight: "600" },
+  empty: { alignItems: "center", justifyContent: "center", gap: 16, padding: 24 },
   emptyText: { fontSize: 16, textAlign: "center" },
   primary: { backgroundColor: "#007aff", borderRadius: 10, paddingHorizontal: 16, paddingVertical: 10 },
   primaryText: { color: "#fff", fontWeight: "600" },
   banner: { color: "#ff3b30", paddingHorizontal: 16, paddingBottom: 8 },
+  historyNote: { paddingHorizontal: 16, paddingBottom: 8, color: "#8e8e93", fontSize: 13 },
+  historyEmpty: { paddingHorizontal: 16, paddingTop: 24, color: "#8e8e93", fontSize: 16, textAlign: "center" },
 });

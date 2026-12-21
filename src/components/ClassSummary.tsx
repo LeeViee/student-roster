@@ -7,10 +7,11 @@ import { Tab } from "../types";
 
 type Props = {
   tab: Tab;
+  readOnly?: boolean;
   onChangeFee: (feePerSession: number | null) => void;
 };
 
-export function ClassSummary({ tab, onChangeFee }: Props) {
+export function ClassSummary({ tab, readOnly = false, onChangeFee }: Props) {
   const summary = classSummary(tab);
   const [feeInput, setFeeInput] = useState(
     tab.feePerSession == null ? "" : formatCommaMoney(tab.feePerSession)
@@ -32,18 +33,24 @@ export function ClassSummary({ tab, onChangeFee }: Props) {
       </View>
       <View style={styles.row}>
         <Text style={styles.label}>{strings.classFee}</Text>
-        <TextInput
-          value={feeInput}
-          onChangeText={(text) => {
-            const formatted = formatClassFeeInput(text);
-            setFeeInput(formatted);
-            const parsed = parseClassFeeInput(formatted);
-            if (parsed.ok) onChangeFee(parsed.value);
-          }}
-          placeholder=""
-          keyboardType="numeric"
-          style={styles.input}
-        />
+        {readOnly ? (
+          <Text style={styles.value}>
+            {tab.feePerSession == null ? "" : formatCommaMoney(tab.feePerSession)}
+          </Text>
+        ) : (
+          <TextInput
+            value={feeInput}
+            onChangeText={(text) => {
+              const formatted = formatClassFeeInput(text);
+              setFeeInput(formatted);
+              const parsed = parseClassFeeInput(formatted);
+              if (parsed.ok) onChangeFee(parsed.value);
+            }}
+            placeholder=""
+            keyboardType="numeric"
+            style={styles.input}
+          />
+        )}
       </View>
       <View style={styles.row}>
         <Text style={styles.totalLabel}>{strings.classTuition}</Text>

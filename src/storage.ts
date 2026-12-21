@@ -37,15 +37,23 @@ function isTab(value: unknown): value is Tab {
 function isAppData(value: unknown): value is AppData {
   if (!value || typeof value !== "object") return false;
   const data = value as AppData;
-  return Array.isArray(data.tabs) && data.tabs.every(isTab);
+  const historyOk =
+    data.history === undefined ||
+    (Array.isArray(data.history) && data.history.every(isTab));
+  return Array.isArray(data.tabs) && data.tabs.every(isTab) && historyOk;
+}
+
+function normalizeTab(tab: Tab): Tab {
+  return {
+    ...tab,
+    feePerSession: typeof tab.feePerSession === "number" ? tab.feePerSession : null,
+  };
 }
 
 function normalizeAppData(data: AppData): AppData {
   return {
-    tabs: data.tabs.map((tab) => ({
-      ...tab,
-      feePerSession: typeof tab.feePerSession === "number" ? tab.feePerSession : null,
-    })),
+    tabs: data.tabs.map(normalizeTab),
+    history: (data.history ?? []).map(normalizeTab),
   };
 }
 

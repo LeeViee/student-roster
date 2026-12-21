@@ -5,7 +5,7 @@ type Props = {
   tabs: Tab[];
   selectedTabId: string | null;
   onSelect: (tabId: string) => void;
-  onAdd: () => void;
+  onAdd?: () => void;
 };
 
 export function TabBar({ tabs, selectedTabId, onSelect, onAdd }: Props) {
@@ -16,6 +16,11 @@ export function TabBar({ tabs, selectedTabId, onSelect, onAdd }: Props) {
       style={styles.scroll}
       contentContainerStyle={styles.row}
     >
+      {onAdd ? (
+        <Pressable onPress={onAdd} style={styles.add}>
+          <Text style={styles.addText}>+</Text>
+        </Pressable>
+      ) : null}
       {tabs.map((tab) => {
         const selected = tab.id === selectedTabId;
         return (
@@ -24,9 +29,6 @@ export function TabBar({ tabs, selectedTabId, onSelect, onAdd }: Props) {
           </Pressable>
         );
       })}
-      <Pressable onPress={onAdd} style={styles.add}>
-        <Text style={styles.addText}>+</Text>
-      </Pressable>
     </ScrollView>
   );
 }

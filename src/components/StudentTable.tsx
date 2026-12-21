@@ -6,12 +6,20 @@ import { Student } from "../types";
 type Props = {
   students: Student[];
   today: string;
+  readOnly?: boolean;
   onToggleAttendance: (student: Student) => void;
   onEdit: (student: Student) => void;
   onAdd: () => void;
 };
 
-export function StudentTable({ students, today, onToggleAttendance, onEdit, onAdd }: Props) {
+export function StudentTable({
+  students,
+  today,
+  readOnly = false,
+  onToggleAttendance,
+  onEdit,
+  onAdd,
+}: Props) {
   const rows = studentsWithStt(students);
   return (
     <ScrollView horizontal>
@@ -23,10 +31,15 @@ export function StudentTable({ students, today, onToggleAttendance, onEdit, onAd
           <Text style={[styles.cell, styles.phone]}>{strings.phone}</Text>
           <Text style={[styles.cell, styles.sessions]}>{strings.sessions}</Text>
           <Text style={[styles.cell, styles.attendance]}>{strings.attendance}</Text>
-          <Text style={[styles.cell, styles.edit]} />
+          {readOnly ? null : <Text style={[styles.cell, styles.edit]} />}
         </View>
         {rows.map((student) => {
           const present = isPresentOn(student, today);
+          const check = (
+            <View style={[styles.check, present && styles.checkOn]}>
+              <Text style={[styles.checkText, present && styles.checkTextOn]}>✓</Text>
+            </View>
+          );
           return (
             <View key={student.id} style={styles.row}>
               <Text style={[styles.cell, styles.stt]}>{student.stt}</Text>
@@ -34,20 +47,26 @@ export function StudentTable({ students, today, onToggleAttendance, onEdit, onAd
               <Text style={[styles.cell, styles.school]}>{student.schoolClass}</Text>
               <Text style={[styles.cell, styles.phone]}>{student.phone}</Text>
               <Text style={[styles.cell, styles.sessions]}>{sessionCount(student)}</Text>
-              <Pressable onPress={() => onToggleAttendance(student)} style={styles.attendance}>
-                <View style={[styles.check, present && styles.checkOn]}>
-                  <Text style={[styles.checkText, present && styles.checkTextOn]}>✓</Text>
-                </View>
-              </Pressable>
-              <Pressable onPress={() => onEdit(student)} style={styles.edit}>
-                <Text style={styles.editText}>{strings.edit}</Text>
-              </Pressable>
+              {readOnly ? (
+                <View style={styles.attendance}>{check}</View>
+              ) : (
+                <Pressable onPress={() => onToggleAttendance(student)} style={styles.attendance}>
+                  {check}
+                </Pressable>
+              )}
+              {readOnly ? null : (
+                <Pressable onPress={() => onEdit(student)} style={styles.edit}>
+                  <Text style={styles.editText}>{strings.edit}</Text>
+                </Pressable>
+              )}
             </View>
           );
         })}
-        <Pressable onPress={onAdd} style={styles.row}>
-          <Text style={styles.add}>{strings.addRow}</Text>
-        </Pressable>
+        {readOnly ? null : (
+          <Pressable onPress={onAdd} style={styles.row}>
+            <Text style={styles.add}>{strings.addRow}</Text>
+          </Pressable>
+        )}
       </View>
     </ScrollView>
   );

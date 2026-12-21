@@ -16,6 +16,7 @@ export type Tab = {
 
 export type AppData = {
   tabs: Tab[];
+  history: Tab[];
 };
 
 export type StudentInput = {

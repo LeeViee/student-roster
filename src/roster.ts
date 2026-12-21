@@ -8,7 +8,7 @@ import {
 let idCounter = 0;
 
 export function emptyAppData(): AppData {
-  return { tabs: [] };
+  return { tabs: [], history: [] };
 }
 
 export function createId(): string {
@@ -17,7 +17,11 @@ export function createId(): string {
 }
 
 function tabNames(data: AppData): string[] {
-  return data.tabs.map((tab) => tab.name);
+  return [...data.tabs, ...data.history].map((tab) => tab.name);
+}
+
+function withTabs(data: AppData, tabs: Tab[]): AppData {
+  return { tabs, history: data.history };
 }
 
 function findTab(data: AppData, tabId: string): Tab | undefined {
@@ -37,8 +41,9 @@ function replaceStudent(
   }
   return {
     ok: true,
-    value: {
-      tabs: data.tabs.map((item) =>
+    value: withTabs(
+      data,
+      data.tabs.map((item) =>
         item.id === tabId
           ? {
               ...item,
@@ -47,8 +52,8 @@ function replaceStudent(
               ),
             }
           : item
-      ),
-    },
+      )
+    ),
   };
 }
 
@@ -61,7 +66,7 @@ export function addTab(data: AppData, name: string): Result<AppData> {
     students: [],
     feePerSession: null,
   };
-  return { ok: true, value: { tabs: [...data.tabs, tab] } };
+  return { ok: true, value: withTabs(data, [tab, ...data.tabs]) };
 }
 
 export function renameTab(data: AppData, tabId: string, name: string): Result<AppData> {
@@ -71,17 +76,46 @@ export function renameTab(data: AppData, tabId: string, name: string): Result<Ap
   if (!validated.ok) return validated;
   return {
     ok: true,
-    value: {
-      tabs: data.tabs.map((item) =>
+    value: withTabs(
+      data,
+      data.tabs.map((item) =>
         item.id === tabId ? { ...item, name: validated.value } : item
-      ),
-    },
+      )
+    ),
   };
 }
 
 export function deleteTab(data: AppData, tabId: string): Result<AppData> {
   if (!findTab(data, tabId)) return { ok: false, error: "Không tìm thấy lớp" };
-  return { ok: true, value: { tabs: data.tabs.filter((tab) => tab.id !== tabId) } };
+  return { ok: true, value: withTabs(data, data.tabs.filter((tab) => tab.id !== tabId)) };
+}
+
+export function duplicateTab(
+  data: AppData,
+  tabId: string,
+  newName: string
+): Result<AppData> {
+  const tab = findTab(data, tabId);
+  if (!tab) return { ok: false, error: "Không tìm thấy lớp" };
+  const validated = validateTabName(newName, tabNames(data));
+  if (!validated.ok) return validated;
+  const copy: Tab = {
+    id: createId(),
+    name: validated.value,
+    feePerSession: tab.feePerSession,
+    students: tab.students.map((student) => ({
+      ...student,
+      id: createId(),
+      attendanceDates: [],
+    })),
+  };
+  return {
+    ok: true,
+    value: {
+      tabs: [copy, ...data.tabs.filter((item) => item.id !== tabId)],
+      history: [tab, ...data.history],
+    },
+  };
 }
 
 export function addStudent(
@@ -99,11 +133,12 @@ export function addStudent(
   };
   return {
     ok: true,
-    value: {
-      tabs: data.tabs.map((item) =>
+    value: withTabs(
+      data,
+      data.tabs.map((item) =>
         item.id === tabId ? { ...item, students: [...item.students, student] } : item
-      ),
-    },
+      )
+    ),
   };
 }
 
@@ -133,16 +168,17 @@ export function deleteStudent(
   }
   return {
     ok: true,
-    value: {
-      tabs: data.tabs.map((item) =>
+    value: withTabs(
+      data,
+      data.tabs.map((item) =>
         item.id === tabId
           ? {
               ...item,
               students: item.students.filter((student) => student.id !== studentId),
             }
           : item
-      ),
-    },
+      )
+    ),
   };
 }
 
@@ -244,10 +280,11 @@ export function setTabFee(
   if (!findTab(data, tabId)) return { ok: false, error: "Không tìm thấy lớp" };
   return {
     ok: true,
-    value: {
-      tabs: data.tabs.map((tab) =>
+    value: withTabs(
+      data,
+      data.tabs.map((tab) =>
         tab.id === tabId ? { ...tab, feePerSession } : tab
-      ),
-    },
+      )
+    ),
   };
 }
