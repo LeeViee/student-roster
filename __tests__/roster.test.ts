@@ -614,6 +614,26 @@ describe("roster", () => {
     };
     expect(classSummary(unpaidAgain).hasUnpaidStudents).toBe(false);
 
+    const extraDay = addAttendanceDate(
+      bothMarked.value,
+      tabId,
+      bothMarked.value.tabs[0].students[0].id,
+      "2026-12-02"
+    );
+    if (!extraDay.ok) throw new Error("extra attendance failed");
+    const partial = payTuitionByCourse(
+      extraDay.value,
+      tabId,
+      extraDay.value.tabs[0].students[0].id,
+      1,
+      20000,
+      "2026-12-22"
+    );
+    expect(partial.ok).toBe(true);
+    if (!partial.ok) return;
+    expect(tuitionStatus(partial.value.tabs[0].students[0])).toBe("partial");
+    expect(classSummary(partial.value.tabs[0]).hasUnpaidStudents).toBe(true);
+
     const bothPaid = payTuitionByCourse(
       paid.value,
       tabId,

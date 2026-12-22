@@ -586,8 +586,8 @@ export function classSummary(tab: Tab): {
     attendanceSessions,
     tuition: (tab.payments ?? []).reduce((total, payment) => total + payment.amount, 0),
     hasUnpaidStudents:
-      tab.students.some((student) => isTuitionPaid(student)) &&
-      tab.students.some((student) => !isTuitionPaid(student)),
+      tab.students.some((student) => tuitionStatus(student) !== "unpaid") &&
+      tab.students.some((student) => tuitionStatus(student) !== "paid"),
   };
 }
 
