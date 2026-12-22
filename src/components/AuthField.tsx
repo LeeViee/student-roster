@@ -6,6 +6,7 @@ type Props = {
   onChangeText: (value: string) => void;
   secureTextEntry?: boolean;
   autoCapitalize?: "none" | "characters";
+  placeholder?: string;
   trailing?: { label: string; onPress: () => void };
 };
 
@@ -15,6 +16,7 @@ export function AuthField({
   onChangeText,
   secureTextEntry,
   autoCapitalize = "none",
+  placeholder,
   trailing,
 }: Props) {
   return (
@@ -26,6 +28,8 @@ export function AuthField({
         secureTextEntry={secureTextEntry}
         autoCapitalize={autoCapitalize}
         autoCorrect={false}
+        placeholder={placeholder}
+        placeholderTextColor="#8e8e93"
         style={styles.input}
       />
       {trailing ? (

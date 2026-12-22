@@ -82,49 +82,61 @@ export function LoginScreen({ onEntered }: Props) {
 
   return (
     <View style={styles.screen}>
-      <View style={styles.card}>
-        <Text style={styles.title}>{strings.loginTitle}</Text>
-        <Text style={styles.label}>{strings.username}</Text>
-        <AuthField
-          icon="user"
-          value={username}
-          onChangeText={(value) => setUsername(value.toUpperCase())}
-          autoCapitalize="characters"
-        />
-        <Text style={styles.label}>{strings.password}</Text>
-        <AuthField
-          icon="key"
-          value={password}
-          onChangeText={setPassword}
-          secureTextEntry={!showPassword}
-          trailing={{
-            label: showPassword ? "🙈" : "👁",
-            onPress: () => setShowPassword((current) => !current),
-          }}
-        />
+      <View style={styles.stack}>
         {showToken ? (
-          <>
-            <Text style={styles.label}>{strings.githubToken}</Text>
-            <AuthField icon="key" value={token} onChangeText={setToken} secureTextEntry />
-            <Pressable style={styles.secondaryButton} onPress={confirmToken}>
-              <Text style={styles.secondaryButtonText}>{strings.confirmLogin}</Text>
-            </Pressable>
-          </>
+          <View style={styles.tokenBlock}>
+            <View style={styles.tokenRow}>
+              <View style={styles.tokenField}>
+                <AuthField
+                  icon="key"
+                  value={token}
+                  onChangeText={setToken}
+                  secureTextEntry
+                  placeholder={strings.githubToken}
+                />
+              </View>
+              <Pressable style={styles.tokenConfirm} onPress={confirmToken}>
+                <Text style={styles.secondaryButtonText}>{strings.confirmLogin}</Text>
+              </Pressable>
+            </View>
+            {error === "Hãy nhập mã GitHub" ? <Text style={styles.error}>{error}</Text> : null}
+          </View>
         ) : null}
-        {error ? <Text style={styles.error}>{error}</Text> : null}
-        <Pressable style={styles.button} onPress={login}>
-          <Text style={styles.buttonText}>{strings.login}</Text>
-        </Pressable>
-        <Pressable
-          style={styles.secondaryButton}
-          onPress={() => {
-            if (!requireSavedToken()) return;
-            setError(null);
-            setCreateOpen(true);
-          }}
-        >
-          <Text style={styles.secondaryButtonText}>{strings.createUser}</Text>
-        </Pressable>
+        <View style={styles.card}>
+          <Text style={styles.title}>{strings.loginTitle}</Text>
+          <Text style={styles.label}>{strings.username}</Text>
+          <AuthField
+            icon="user"
+            value={username}
+            onChangeText={(value) => setUsername(value.toUpperCase())}
+            autoCapitalize="characters"
+          />
+          <Text style={styles.label}>{strings.password}</Text>
+          <AuthField
+            icon="key"
+            value={password}
+            onChangeText={setPassword}
+            secureTextEntry={!showPassword}
+            trailing={{
+              label: showPassword ? "🙈" : "👁",
+              onPress: () => setShowPassword((current) => !current),
+            }}
+          />
+          {error && error !== "Hãy nhập mã GitHub" ? <Text style={styles.error}>{error}</Text> : null}
+          <Pressable style={styles.button} onPress={login}>
+            <Text style={styles.buttonText}>{strings.login}</Text>
+          </Pressable>
+          <Pressable
+            style={styles.secondaryButton}
+            onPress={() => {
+              if (!requireSavedToken()) return;
+              setError(null);
+              setCreateOpen(true);
+            }}
+          >
+            <Text style={styles.secondaryButtonText}>{strings.createUser}</Text>
+          </Pressable>
+        </View>
       </View>
       {createOpen ? (
         <CreateUserDialog
@@ -143,6 +155,20 @@ export function LoginScreen({ onEntered }: Props) {
 
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: "#f2f2f7", justifyContent: "center", padding: 24 },
+  stack: { gap: 12 },
+  tokenBlock: { gap: 6 },
+  tokenRow: { flexDirection: "row", alignItems: "center", gap: 8 },
+  tokenField: { flex: 1 },
+  tokenConfirm: {
+    borderWidth: 1,
+    borderColor: "#007aff",
+    borderRadius: 10,
+    paddingVertical: 10,
+    paddingHorizontal: 14,
+    backgroundColor: "#fff",
+    alignItems: "center",
+    justifyContent: "center",
+  },
   card: { backgroundColor: "#fff", borderRadius: 12, padding: 16, gap: 8 },
   title: { fontSize: 22, fontWeight: "700", marginBottom: 8 },
   label: { color: "#8e8e93", fontSize: 12 },
