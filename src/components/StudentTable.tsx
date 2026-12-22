@@ -51,26 +51,50 @@ function ClassAttendanceToggle({
   onToggle: () => void;
   onOpenCalendar: () => void;
 }) {
-  const longPressed = useRef(false);
+  const skipPress = useRef(false);
 
   return (
     <Pressable
       onLongPress={() => {
-        longPressed.current = true;
+        skipPress.current = true;
+      }}
+      onPressOut={() => {
+        if (!skipPress.current) return;
         onOpenCalendar();
+        setTimeout(() => {
+          skipPress.current = false;
+        }, 0);
       }}
       onPress={() => {
-        if (longPressed.current) {
-          longPressed.current = false;
+        if (skipPress.current) {
+          skipPress.current = false;
           return;
         }
         onToggle();
       }}
       delayLongPress={450}
       hitSlop={8}
+      style={styles.attendanceHeader}
     >
       <View style={[styles.box, allPresent && styles.boxOn]}>
         {allPresent ? <Text style={styles.boxMark}>✓</Text> : null}
+      </View>
+      <Text style={styles.cell}>{strings.attendance}</Text>
+    </Pressable>
+  );
+}
+
+function StudentAttendanceToggle({
+  present,
+  onToggle,
+}: {
+  present: boolean;
+  onToggle: () => void;
+}) {
+  return (
+    <Pressable onPress={onToggle} style={styles.attendance}>
+      <View style={[styles.check, present && styles.checkOn]}>
+        <Text style={[styles.checkText, present && styles.checkTextOn]}>✓</Text>
       </View>
     </Pressable>
   );
@@ -95,16 +119,17 @@ export function StudentTable({
         <View style={[styles.row, styles.header]}>
           <Text style={[styles.cell, styles.stt]}>{strings.stt}</Text>
           <Text style={[styles.cell, styles.name]}>{strings.fullName}</Text>
-          <View style={styles.attendanceHeader}>
-            {readOnly || students.length === 0 ? null : (
-              <ClassAttendanceToggle
-                allPresent={allPresent}
-                onToggle={onToggleAllAttendance}
-                onOpenCalendar={onOpenClassCalendar}
-              />
-            )}
-            <Text style={styles.cell}>{strings.attendance}</Text>
-          </View>
+          {readOnly || students.length === 0 ? (
+            <View style={styles.attendanceHeader}>
+              <Text style={styles.cell}>{strings.attendance}</Text>
+            </View>
+          ) : (
+            <ClassAttendanceToggle
+              allPresent={allPresent}
+              onToggle={onToggleAllAttendance}
+              onOpenCalendar={onOpenClassCalendar}
+            />
+          )}
           <Text style={[styles.cell, styles.school]}>{strings.schoolClass}</Text>
           <Text style={[styles.cell, styles.phone]}>{strings.phone}</Text>
           <Text style={[styles.cell, styles.sessions]}>{strings.sessions}</Text>
@@ -128,9 +153,10 @@ export function StudentTable({
               {readOnly ? (
                 <View style={styles.attendance}>{check}</View>
               ) : (
-                <Pressable onPress={() => onToggleAttendance(student)} style={styles.attendance}>
-                  {check}
-                </Pressable>
+                <StudentAttendanceToggle
+                  present={present}
+                  onToggle={() => onToggleAttendance(student)}
+                />
               )}
               <Text style={[styles.cell, styles.school]}>{student.schoolClass}</Text>
               <Text style={[styles.cell, styles.phone]}>{student.phone}</Text>

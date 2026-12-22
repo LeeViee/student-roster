@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import { calendarMonthCells } from "../dates";
 import { strings } from "../strings";
@@ -30,6 +30,13 @@ export function ClassAttendanceCalendar({
   });
   const [selected, setSelected] = useState<string[]>([...initialDates].sort());
   const [focusDate, setFocusDate] = useState(initialDates[initialDates.length - 1] ?? today);
+  const ignorePress = useRef(true);
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      ignorePress.current = false;
+    }, 400);
+    return () => clearTimeout(timer);
+  }, []);
   const cells = useMemo(
     () => calendarMonthCells(cursor.year, cursor.month),
     [cursor.month, cursor.year]
@@ -49,6 +56,7 @@ export function ClassAttendanceCalendar({
   }
 
   function toggleDate(isoDate: string) {
+    if (ignorePress.current) return;
     if (isoDate > today) return;
     setFocusDate(isoDate);
     setSelected((current) =>
