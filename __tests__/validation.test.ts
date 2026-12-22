@@ -1,4 +1,4 @@
-import { calendarMonthCells, formatDisplayDate, numberedAttendanceDates, parseDisplayDate, todayIso } from "../src/dates";
+import { calendarMonthCells, formatCollectedOn, formatDisplayDate, nowCollectedOn, numberedAttendanceDates, parseDisplayDate, todayIso } from "../src/dates";
 import {
   formatClassFeeInput,
   formatCommaMoney,
@@ -128,6 +128,9 @@ describe("money and dates", () => {
   test("formats today and display dates", () => {
     expect(todayIso(new Date("2026-12-19T08:00:00"))).toBe("2026-12-19");
     expect(formatDisplayDate("2026-12-19")).toBe("19/12/2026");
+    expect(nowCollectedOn(new Date(2026, 11, 22, 9, 5, 3))).toBe("2026-12-22T09:05:03");
+    expect(formatCollectedOn("2026-12-22T09:05:03")).toBe("22/12/2026 09:05:03");
+    expect(formatCollectedOn("2026-12-22")).toBe("22/12/2026");
   });
 
   test("numbers attendance dates in chronological order", () => {

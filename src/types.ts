@@ -5,6 +5,19 @@ export type Student = {
   phone: string;
   feePerSession: number;
   attendanceDates: string[];
+  paidDates: string[];
+};
+
+export type TuitionPaymentKind = "month" | "session";
+
+export type TuitionPayment = {
+  id: string;
+  studentId: string;
+  collectedOn: string;
+  kind: TuitionPaymentKind;
+  amount: number;
+  yearMonth?: string;
+  sessionCount?: number;
 };
 
 export type Tab = {
@@ -12,6 +25,7 @@ export type Tab = {
   name: string;
   students: Student[];
   feePerSession: number | null;
+  payments: TuitionPayment[];
 };
 
 export type AppData = {

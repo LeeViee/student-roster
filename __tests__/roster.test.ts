@@ -18,6 +18,14 @@ import {
   toggleTodayAttendance,
   toggleTodayAttendanceForClass,
   tuitionAmount,
+  isTuitionPaid,
+  tuitionStatus,
+  latestStudentPayment,
+  payTuitionByCourse,
+  payTuitionByMonth,
+  paymentKindLabel,
+  studentPaymentLine,
+  uncollectedMonths,
 } from "../src/roster";
 
 function setupStudent() {
@@ -391,19 +399,8 @@ describe("roster", () => {
       studentCount: 2,
       teachingSessions: 2,
       attendanceSessions: 3,
-      feePerSession: null,
       tuition: 0,
-    });
-
-    const priced = setTabFee(extraDay.value, tabId, 1000);
-    expect(priced.ok).toBe(true);
-    if (!priced.ok) return;
-    expect(classSummary(priced.value.tabs[0])).toEqual({
-      studentCount: 2,
-      teachingSessions: 2,
-      attendanceSessions: 3,
-      feePerSession: 1000,
-      tuition: 3000,
+      hasUnpaidStudents: false,
     });
   });
 
@@ -453,5 +450,233 @@ describe("roster", () => {
     expect(cleared.value.tabs[0].students.map((student) => student.feePerSession)).toEqual([
       0, 0,
     ]);
+  });
+
+  test("marks month attendance dates as paid", () => {
+    const data = setupStudent();
+    const tabId = data.tabs[0].id;
+    const studentId = data.tabs[0].students[0].id;
+    const december = addAttendanceDate(data, tabId, studentId, "2026-12-02");
+    if (!december.ok) throw new Error("december setup failed");
+    const january = addAttendanceDate(december.value, tabId, studentId, "2027-01-05");
+    if (!january.ok) throw new Error("january setup failed");
+
+    const paid = payTuitionByMonth(
+      january.value,
+      tabId,
+      studentId,
+      "2026-12",
+      50000,
+      "2026-12-22"
+    );
+    expect(paid.ok).toBe(true);
+    if (!paid.ok) return;
+    const student = paid.value.tabs[0].students[0];
+    expect(student.paidDates).toEqual(["2026-12-02"]);
+    expect(isTuitionPaid(student)).toBe(false);
+    expect(paid.value.tabs[0].payments).toEqual([
+      expect.objectContaining({
+        studentId,
+        collectedOn: "2026-12-22",
+        kind: "month",
+        amount: 50000,
+        yearMonth: "2026-12",
+      }),
+    ]);
+    expect(paymentKindLabel(paid.value.tabs[0].payments[0])).toBe("Tháng 12/2026");
+    expect(uncollectedMonths(paid.value.tabs[0], studentId)).toEqual(["2027-01"]);
+    expect(
+      payTuitionByMonth(paid.value, tabId, studentId, "2026-12", 40000, "2026-12-23")
+    ).toEqual({
+      ok: false,
+      error: "Tháng này đã thu rồi",
+    });
+  });
+
+  test("rejects a course payment when unpaid sessions are not enough", () => {
+    const data = setupStudent();
+    const tabId = data.tabs[0].id;
+    const studentId = data.tabs[0].students[0].id;
+    const marked = addAttendanceDate(data, tabId, studentId, "2026-12-02");
+    if (!marked.ok) throw new Error("attendance setup failed");
+
+    expect(payTuitionByCourse(marked.value, tabId, studentId, 10, 50000, "2026-12-22")).toEqual({
+      ok: false,
+      error: "Chưa đủ số buổi",
+    });
+  });
+
+  test("marks the next unpaid sessions from the start of the course", () => {
+    const data = setupStudent();
+    const tabId = data.tabs[0].id;
+    const studentId = data.tabs[0].students[0].id;
+    let next = data;
+    for (const isoDate of ["2026-12-01", "2026-12-02", "2026-12-03"]) {
+      const marked = addAttendanceDate(next, tabId, studentId, isoDate);
+      if (!marked.ok) throw new Error("attendance setup failed");
+      next = marked.value;
+    }
+
+    const first = payTuitionByCourse(next, tabId, studentId, 2, 20000, "2026-12-22");
+    expect(first.ok).toBe(true);
+    if (!first.ok) return;
+    expect(first.value.tabs[0].students[0].paidDates).toEqual(["2026-12-01", "2026-12-02"]);
+    expect(isTuitionPaid(first.value.tabs[0].students[0])).toBe(false);
+    expect(tuitionStatus(first.value.tabs[0].students[0])).toBe("partial");
+    expect(first.value.tabs[0].payments[0]).toEqual(
+      expect.objectContaining({ kind: "session", sessionCount: 2 })
+    );
+
+    const second = payTuitionByCourse(first.value, tabId, studentId, 1, 10000, "2026-12-23");
+    expect(second.ok).toBe(true);
+    if (!second.ok) return;
+    expect(second.value.tabs[0].students[0].paidDates).toEqual([
+      "2026-12-01",
+      "2026-12-02",
+      "2026-12-03",
+    ]);
+    expect(isTuitionPaid(second.value.tabs[0].students[0])).toBe(true);
+    expect(tuitionStatus(second.value.tabs[0].students[0])).toBe("paid");
+    expect(tuitionStatus(next.tabs[0].students[0])).toBe("unpaid");
+    expect(second.value.tabs[0].payments.map((payment) => payment.amount)).toEqual([
+      20000, 10000,
+    ]);
+  });
+
+  test("rejects a tuition payment without a valid amount", () => {
+    const data = setupStudent();
+    const tabId = data.tabs[0].id;
+    const studentId = data.tabs[0].students[0].id;
+    const marked = addAttendanceDate(data, tabId, studentId, "2026-12-02");
+    if (!marked.ok) throw new Error("attendance setup failed");
+
+    expect(
+      payTuitionByMonth(marked.value, tabId, studentId, "2026-12", 0, "2026-12-22")
+    ).toEqual({
+      ok: false,
+      error: "Số tiền không hợp lệ",
+    });
+  });
+
+  test("sums collected payments for class tuition and flags unpaid students", () => {
+    const data = setupStudent();
+    const tabId = data.tabs[0].id;
+    const second = addStudent(data, tabId, {
+      fullName: "Trần Gia Bảo",
+      schoolClass: "4A2",
+      phone: "0912888111",
+      feeInput: "",
+    });
+    if (!second.ok) throw new Error("second student setup failed");
+    const firstMarked = addAttendanceDate(
+      second.value,
+      tabId,
+      second.value.tabs[0].students[0].id,
+      "2026-12-01"
+    );
+    if (!firstMarked.ok) throw new Error("first attendance failed");
+    const bothMarked = addAttendanceDate(
+      firstMarked.value,
+      tabId,
+      firstMarked.value.tabs[0].students[1].id,
+      "2026-12-01"
+    );
+    if (!bothMarked.ok) throw new Error("second attendance failed");
+
+    expect(classSummary(bothMarked.value.tabs[0])).toEqual({
+      studentCount: 2,
+      teachingSessions: 1,
+      attendanceSessions: 2,
+      tuition: 0,
+      hasUnpaidStudents: false,
+    });
+
+    const paid = payTuitionByMonth(
+      bothMarked.value,
+      tabId,
+      bothMarked.value.tabs[0].students[0].id,
+      "2026-12",
+      50000,
+      "2026-12-22"
+    );
+    expect(paid.ok).toBe(true);
+    if (!paid.ok) return;
+    expect(classSummary(paid.value.tabs[0]).tuition).toBe(50000);
+    expect(classSummary(paid.value.tabs[0]).hasUnpaidStudents).toBe(true);
+    expect(paid.value.tabs[0].payments).toHaveLength(1);
+
+    const unpaidAgain = {
+      ...paid.value.tabs[0],
+      students: paid.value.tabs[0].students.map((student) => ({
+        ...student,
+        paidDates: [],
+      })),
+    };
+    expect(classSummary(unpaidAgain).hasUnpaidStudents).toBe(false);
+
+    const bothPaid = payTuitionByCourse(
+      paid.value,
+      tabId,
+      paid.value.tabs[0].students[1].id,
+      1,
+      30000,
+      "2026-12-22"
+    );
+    expect(bothPaid.ok).toBe(true);
+    if (!bothPaid.ok) return;
+    expect(classSummary(bothPaid.value.tabs[0])).toEqual({
+      studentCount: 2,
+      teachingSessions: 1,
+      attendanceSessions: 2,
+      tuition: 80000,
+      hasUnpaidStudents: false,
+    });
+  });
+
+  test("uses the latest collected payment as one student line", () => {
+    const data = setupStudent();
+    const tabId = data.tabs[0].id;
+    const studentId = data.tabs[0].students[0].id;
+    const older = addAttendanceDate(data, tabId, studentId, "2026-11-30");
+    if (!older.ok) throw new Error("older attendance failed");
+    const newer = addAttendanceDate(older.value, tabId, studentId, "2026-12-01");
+    if (!newer.ok) throw new Error("newer attendance failed");
+
+    expect(latestStudentPayment(newer.value.tabs[0], studentId)).toBeNull();
+
+    const first = payTuitionByCourse(
+      newer.value,
+      tabId,
+      studentId,
+      1,
+      10000,
+      "2026-12-01T14:05:09"
+    );
+    if (!first.ok) throw new Error("course payment failed");
+    const second = payTuitionByMonth(
+      first.value,
+      tabId,
+      studentId,
+      "2026-12",
+      50000,
+      "2026-12-22"
+    );
+    if (!second.ok) throw new Error("month payment failed");
+
+    const coursePayment = latestStudentPayment(first.value.tabs[0], studentId);
+    expect(coursePayment ? studentPaymentLine(coursePayment) : "").toBe(
+      "Ngày thu: 01/12/2026 14:05:09  Số tiền thu: 10.000  1 buổi"
+    );
+
+    const payment = latestStudentPayment(second.value.tabs[0], studentId);
+    expect(payment).toMatchObject({
+      amount: 50000,
+      collectedOn: "2026-12-22",
+      kind: "month",
+      yearMonth: "2026-12",
+    });
+    expect(payment ? studentPaymentLine(payment) : "").toBe(
+      "Ngày thu: 22/12/2026  Số tiền thu: 50.000  Tháng 12/2026"
+    );
   });
 });

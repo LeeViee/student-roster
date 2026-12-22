@@ -1,6 +1,6 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { emptyAppData } from "./roster";
-import { AppData, Student, Tab } from "./types";
+import { AppData, Student, Tab, TuitionPayment } from "./types";
 
 export const STORAGE_KEY = "student-roster-app-data";
 
@@ -14,7 +14,24 @@ function isStudent(value: unknown): value is Student {
     typeof student.phone === "string" &&
     typeof student.feePerSession === "number" &&
     Array.isArray(student.attendanceDates) &&
-    student.attendanceDates.every((date) => typeof date === "string")
+    student.attendanceDates.every((date) => typeof date === "string") &&
+    (student.paidDates === undefined ||
+      (Array.isArray(student.paidDates) &&
+        student.paidDates.every((date) => typeof date === "string")))
+  );
+}
+
+function isPayment(value: unknown): value is TuitionPayment {
+  if (!value || typeof value !== "object") return false;
+  const payment = value as TuitionPayment;
+  return (
+    typeof payment.id === "string" &&
+    typeof payment.studentId === "string" &&
+    typeof payment.collectedOn === "string" &&
+    (payment.kind === "month" || payment.kind === "session") &&
+    typeof payment.amount === "number" &&
+    (payment.yearMonth === undefined || typeof payment.yearMonth === "string") &&
+    (payment.sessionCount === undefined || typeof payment.sessionCount === "number")
   );
 }
 
@@ -25,12 +42,16 @@ function isTab(value: unknown): value is Tab {
     tab.feePerSession === undefined ||
     tab.feePerSession === null ||
     typeof tab.feePerSession === "number";
+  const paymentsOk =
+    tab.payments === undefined ||
+    (Array.isArray(tab.payments) && tab.payments.every(isPayment));
   return (
     typeof tab.id === "string" &&
     typeof tab.name === "string" &&
     Array.isArray(tab.students) &&
     tab.students.every(isStudent) &&
-    feeOk
+    feeOk &&
+    paymentsOk
   );
 }
 
@@ -43,10 +64,33 @@ function isAppData(value: unknown): value is AppData {
   return Array.isArray(data.tabs) && data.tabs.every(isTab) && historyOk;
 }
 
+function normalizeStudent(student: Student): Student {
+  const paidDates = Array.isArray(student.paidDates)
+    ? student.paidDates.filter((date) => student.attendanceDates.includes(date))
+    : [];
+  return { ...student, paidDates };
+}
+
+function withInferredMonth(payment: TuitionPayment, students: Student[]): TuitionPayment {
+  if (payment.kind !== "month" || payment.yearMonth) return payment;
+  const student = students.find((item) => item.id === payment.studentId);
+  const months = [
+    ...new Set((student?.paidDates ?? []).map((date) => date.slice(0, 7))),
+  ];
+  return months.length === 1 ? { ...payment, yearMonth: months[0] } : payment;
+}
+
 function normalizeTab(tab: Tab): Tab {
+  const studentIds = new Set(tab.students.map((student) => student.id));
   return {
     ...tab,
     feePerSession: typeof tab.feePerSession === "number" ? tab.feePerSession : null,
+    payments: Array.isArray(tab.payments)
+      ? tab.payments
+          .filter((payment) => studentIds.has(payment.studentId))
+          .map((payment) => withInferredMonth(payment, tab.students))
+      : [],
+    students: tab.students.map(normalizeStudent),
   };
 }
 

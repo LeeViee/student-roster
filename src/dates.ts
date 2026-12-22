@@ -12,6 +12,37 @@ export function formatDisplayDate(isoDate: string): string {
   return `${day}/${month}/${year}`;
 }
 
+export function nowCollectedOn(now: Date = new Date()): string {
+  const hours = String(now.getHours()).padStart(2, "0");
+  const minutes = String(now.getMinutes()).padStart(2, "0");
+  const seconds = String(now.getSeconds()).padStart(2, "0");
+  return `${todayIso(now)}T${hours}:${minutes}:${seconds}`;
+}
+
+export function isCollectedOn(value: string): boolean {
+  const match = /^(\d{4}-\d{2}-\d{2})(?:T(\d{2}):(\d{2}):(\d{2}))?$/.exec(value);
+  if (!match || !isIsoDate(match[1])) return false;
+  if (!match[2]) return true;
+  const hours = Number(match[2]);
+  const minutes = Number(match[3]);
+  const seconds = Number(match[4]);
+  return hours <= 23 && minutes <= 59 && seconds <= 59;
+}
+
+export function formatCollectedOn(collectedOn: string): string {
+  const [date, time] = collectedOn.split("T");
+  return time ? `${formatDisplayDate(date)} ${time}` : formatDisplayDate(date);
+}
+
+export function attendanceMonths(dates: string[]): string[] {
+  return [...new Set(dates.map((isoDate) => isoDate.slice(0, 7)))].sort();
+}
+
+export function formatMonthLabel(yearMonth: string): string {
+  const [year, month] = yearMonth.split("-");
+  return `Tháng ${Number(month)}/${year}`;
+}
+
 export function numberedAttendanceDates(
   dates: string[]
 ): { stt: number; isoDate: string }[] {

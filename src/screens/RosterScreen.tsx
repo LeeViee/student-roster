@@ -7,8 +7,9 @@ import { HistoryList } from "../components/HistoryList";
 import { NamePrompt } from "../components/NamePrompt";
 import { StudentForm } from "../components/StudentForm";
 import { StudentTable } from "../components/StudentTable";
+import { TuitionDialog } from "../components/TuitionDialog";
 import { TabBar } from "../components/TabBar";
-import { formatDisplayDate, parseDisplayDate, todayIso } from "../dates";
+import { formatDisplayDate, nowCollectedOn, parseDisplayDate, todayIso } from "../dates";
 import {
   addAttendanceDate,
   addStudent,
@@ -20,9 +21,10 @@ import {
   editStudent,
   emptyAppData,
   fullyPresentClassDates,
+  latestStudentPayment,
+  payTuitionByCourse,
   renameTab,
   setClassAttendanceDates,
-  setTabFee,
   toggleTodayAttendance,
   toggleTodayAttendanceForClass,
 } from "../roster";
@@ -62,6 +64,7 @@ export function RosterScreen() {
   const [draftDates, setDraftDates] = useState<string[]>([]);
   const [calendarOpen, setCalendarOpen] = useState(false);
   const [calendarTabId, setCalendarTabId] = useState<string | null>(null);
+  const [tuitionOpen, setTuitionOpen] = useState(false);
 
   useEffect(() => {
     loadAppData().then((loaded) => {
@@ -162,13 +165,19 @@ export function RosterScreen() {
         <StudentForm
           mode={form.type === "add-student" ? "add" : "edit"}
           initial={editingStudent ?? undefined}
-          defaultFee={selectedTab.feePerSession ?? 0}
           attendanceDates={attendanceDates}
-          error={error}
+          paidDates={editingStudent?.paidDates ?? []}
+          payment={
+            form.type === "edit-student" && editingStudent
+              ? latestStudentPayment(selectedTab, editingStudent.id)
+              : null
+          }
+          error={tuitionOpen ? null : error}
           onCancel={() => {
             setForm({ type: "none" });
             setError(null);
             setDraftDates([]);
+            setTuitionOpen(false);
           }}
           onSave={async (input: StudentInput) => {
             if (form.type === "add-student") {
@@ -218,12 +227,45 @@ export function RosterScreen() {
             );
           }}
           onDeleteDate={(isoDate) => setConfirm({ type: "delete-date", isoDate })}
+          onPayTuition={
+            form.type === "edit-student"
+              ? () => {
+                  setError(null);
+                  setTuitionOpen(true);
+                }
+              : undefined
+          }
           onDelete={
             form.type === "edit-student" && editingStudent
               ? () => setConfirm({ type: "delete-student", studentId: editingStudent.id })
               : undefined
           }
         />
+        {tuitionOpen && form.type === "edit-student" && editingStudent ? (
+          <TuitionDialog
+            error={error}
+            onCancel={() => {
+              setTuitionOpen(false);
+              setError(null);
+            }}
+            onPay={async (sessionCount, amount) => {
+              const result = payTuitionByCourse(
+                data,
+                selectedTab.id,
+                editingStudent.id,
+                sessionCount,
+                amount,
+                nowCollectedOn()
+              );
+              if (!result.ok) {
+                setError(result.error);
+                return;
+              }
+              await persist(result.value, selectedTab.id, false);
+              setTuitionOpen(false);
+            }}
+          />
+        ) : null}
         {confirm.type === "delete-student" ? (
           <ConfirmDialog
             message={strings.confirmDeleteStudent}
@@ -356,14 +398,7 @@ export function RosterScreen() {
                 setForm({ type: "add-student" });
               }}
             />
-            <ClassSummary
-              key={selectedTab.id}
-              tab={selectedTab}
-              readOnly={viewingHistory}
-              onChangeFee={(feePerSession) =>
-                apply(setTabFee(data, selectedTab.id, feePerSession), selectedTab.id, false)
-              }
-            />
+            <ClassSummary key={selectedTab.id} tab={selectedTab} />
           </>
         ) : null}
       </ScrollView>

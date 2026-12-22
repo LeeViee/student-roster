@@ -1,48 +1,49 @@
 import { useMemo, useState } from "react";
 import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 import { formatDisplayDate, numberedAttendanceDates } from "../dates";
-import { formatFeeInput, formatMoney, parseFeeInput } from "../money";
+import { formatMoney } from "../money";
+import { studentPaymentLine } from "../roster";
 import { strings } from "../strings";
-import { Student, StudentInput } from "../types";
+import { Student, StudentInput, TuitionPayment } from "../types";
 
 type Props = {
   mode: "add" | "edit";
   initial?: Student;
-  defaultFee?: number;
   attendanceDates: string[];
+  paidDates?: string[];
+  payment?: TuitionPayment | null;
   error: string | null;
   onCancel: () => void;
   onSave: (input: StudentInput) => void;
   onAddDate: (displayDate: string) => void;
   onDeleteDate: (isoDate: string) => void;
+  onPayTuition?: () => void;
   onDelete?: () => void;
 };
 
 export function StudentForm({
   mode,
   initial,
-  defaultFee = 0,
   attendanceDates,
+  paidDates = [],
+  payment = null,
   error,
   onCancel,
   onSave,
   onAddDate,
   onDeleteDate,
+  onPayTuition,
   onDelete,
 }: Props) {
   const [fullName, setFullName] = useState(initial?.fullName ?? "");
   const [schoolClass, setSchoolClass] = useState(initial?.schoolClass ?? "");
   const [phone, setPhone] = useState(initial?.phone ?? "");
-  const [feeInput, setFeeInput] = useState(
-    initial ? formatMoney(initial.feePerSession) : formatMoney(defaultFee)
-  );
   const [newDate, setNewDate] = useState("");
-  const fee = parseFeeInput(feeInput);
-  const tuition = (fee.ok ? fee.value : 0) * attendanceDates.length;
   const numberedDates = useMemo(
     () => numberedAttendanceDates(attendanceDates),
     [attendanceDates]
   );
+  const feeInput = initial ? formatMoney(initial.feePerSession) : "0";
 
   return (
     <ScrollView style={styles.wrap} contentContainerStyle={styles.content}>
@@ -53,6 +54,7 @@ export function StudentForm({
           <Text style={styles.link}>{strings.save}</Text>
         </Pressable>
       </View>
+      {payment ? <Text style={styles.collected}>{studentPaymentLine(payment)}</Text> : null}
       <View style={styles.card}>
         <Text style={styles.label}>{strings.fullName}</Text>
         <TextInput value={fullName} onChangeText={setFullName} style={styles.input} />
@@ -70,7 +72,9 @@ export function StudentForm({
           <View key={isoDate} style={styles.dateRow}>
             <View style={styles.dateLabel}>
               <Text style={styles.dateStt}>{stt}</Text>
-              <Text>{formatDisplayDate(isoDate)}</Text>
+              <Text style={paidDates.includes(isoDate) ? styles.paidDate : undefined}>
+                {formatDisplayDate(isoDate)}
+              </Text>
             </View>
             <Pressable onPress={() => onDeleteDate(isoDate)}>
               <Text style={styles.deleteText}>Xóa</Text>
@@ -92,18 +96,12 @@ export function StudentForm({
           <Text style={styles.link}>{strings.addDate}</Text>
         </Pressable>
       </View>
-      <View style={styles.card}>
-        <Text style={styles.label}>{strings.fee}</Text>
-        <TextInput
-          value={feeInput}
-          onChangeText={(text) => setFeeInput(formatFeeInput(text))}
-          style={styles.input}
-          placeholder="0"
-          keyboardType="numeric"
-        />
-        <Text style={styles.tuition}>{strings.tuition} {formatMoney(tuition)}</Text>
-      </View>
       {error ? <Text style={styles.error}>{error}</Text> : null}
+      {mode === "edit" && onPayTuition ? (
+        <Pressable onPress={onPayTuition} style={styles.pay}>
+          <Text style={styles.payText}>{strings.payTuition}</Text>
+        </Pressable>
+      ) : null}
       {mode === "edit" && onDelete ? (
         <Pressable onPress={onDelete} style={styles.delete}>
           <Text style={styles.deleteText}>{strings.deleteStudent}</Text>
@@ -127,8 +125,11 @@ const styles = StyleSheet.create({
   dateRow: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", paddingVertical: 6 },
   dateLabel: { flexDirection: "row", alignItems: "center", gap: 12 },
   dateStt: { width: 24, color: "#8e8e93", fontSize: 16 },
-  tuition: { marginTop: 8, fontWeight: "700", fontSize: 16 },
+  paidDate: { color: "#ff3b30", fontWeight: "600" },
+  collected: { color: "#ff3b30", fontSize: 14, fontWeight: "600", textAlign: "center", marginHorizontal: 16, marginBottom: 12 },
   error: { color: "#ff3b30", marginHorizontal: 16 },
+  pay: { backgroundColor: "#fff", marginHorizontal: 16, marginTop: 8, borderRadius: 12, padding: 14, alignItems: "center" },
+  payText: { color: "#007aff", fontSize: 16, fontWeight: "600" },
   delete: { backgroundColor: "#fff", marginHorizontal: 16, marginTop: 8, borderRadius: 12, padding: 14, alignItems: "center" },
   deleteText: { color: "#ff3b30", fontSize: 16, fontWeight: "600" },
 });

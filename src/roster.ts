@@ -1,4 +1,20 @@
-import { AppData, Result, Student, StudentInput, Tab } from "./types";
+import {
+  attendanceMonths,
+  formatCollectedOn,
+  formatMonthLabel,
+  isCollectedOn,
+} from "./dates";
+import { formatMoney } from "./money";
+import { strings } from "./strings";
+import {
+  AppData,
+  Result,
+  Student,
+  StudentInput,
+  Tab,
+  TuitionPayment,
+  TuitionPaymentKind,
+} from "./types";
 import {
   validateAttendanceDate,
   validateStudentInput,
@@ -65,6 +81,7 @@ export function addTab(data: AppData, name: string): Result<AppData> {
     name: validated.value,
     students: [],
     feePerSession: null,
+    payments: [],
   };
   return { ok: true, value: withTabs(data, [tab, ...data.tabs]) };
 }
@@ -103,10 +120,12 @@ export function duplicateTab(
     id: createId(),
     name: validated.value,
     feePerSession: tab.feePerSession,
+    payments: [],
     students: tab.students.map((student) => ({
       ...student,
       id: createId(),
       attendanceDates: [],
+      paidDates: [],
     })),
   };
   return {
@@ -130,6 +149,7 @@ export function addStudent(
     id: createId(),
     ...validated.value,
     attendanceDates: [],
+    paidDates: [],
   };
   return {
     ok: true,
@@ -175,6 +195,7 @@ export function deleteStudent(
           ? {
               ...item,
               students: item.students.filter((student) => student.id !== studentId),
+              payments: (item.payments ?? []).filter((payment) => payment.studentId !== studentId),
             }
           : item
       )
@@ -201,6 +222,7 @@ export function addAttendanceDate(
   return replaceStudent(data, tabId, studentId, (current) => ({
     ...current,
     attendanceDates: [...current.attendanceDates, validated.value].sort(),
+    paidDates: current.paidDates ?? [],
   }));
 }
 
@@ -213,6 +235,7 @@ export function deleteAttendanceDate(
   return replaceStudent(data, tabId, studentId, (student) => ({
     ...student,
     attendanceDates: student.attendanceDates.filter((date) => date !== isoDate),
+    paidDates: (student.paidDates ?? []).filter((date) => date !== isoDate),
   }));
 }
 
@@ -259,6 +282,9 @@ export function toggleTodayAttendanceForClass(
                   : student.attendanceDates.includes(validated.value)
                     ? student.attendanceDates
                     : [...student.attendanceDates, validated.value].sort(),
+                paidDates: allPresent
+                  ? (student.paidDates ?? []).filter((date) => date !== validated.value)
+                  : student.paidDates ?? [],
               })),
             }
           : item
@@ -310,7 +336,14 @@ export function setClassAttendanceDates(
                 for (const date of uniqueDates) {
                   if (!next.includes(date)) next.push(date);
                 }
-                return { ...student, attendanceDates: next.sort() };
+                const attendanceDates = next.sort();
+                return {
+                  ...student,
+                  attendanceDates,
+                  paidDates: (student.paidDates ?? []).filter((date) =>
+                    attendanceDates.includes(date)
+                  ),
+                };
               }),
             }
           : item
@@ -335,12 +368,210 @@ export function isPresentOn(student: Student, isoDate: string): boolean {
   return student.attendanceDates.includes(isoDate);
 }
 
+export function paidDatesOf(student: Student): string[] {
+  return student.paidDates ?? [];
+}
+
+export function isDatePaid(student: Student, isoDate: string): boolean {
+  return paidDatesOf(student).includes(isoDate);
+}
+
+export function unpaidAttendanceDates(student: Student): string[] {
+  const paid = new Set(paidDatesOf(student));
+  return [...student.attendanceDates].sort().filter((date) => !paid.has(date));
+}
+
+export function isTuitionPaid(student: Student): boolean {
+  return (
+    student.attendanceDates.length > 0 &&
+    student.attendanceDates.every((date) => isDatePaid(student, date))
+  );
+}
+
+export function tuitionStatus(student: Student): "paid" | "partial" | "unpaid" {
+  if (isTuitionPaid(student)) return "paid";
+  const paidCount = student.attendanceDates.filter((date) => isDatePaid(student, date)).length;
+  if (paidCount > 0) return "partial";
+  return "unpaid";
+}
+
+function withPaidDates(student: Student, paidDates: string[]): Student {
+  const allowed = new Set(student.attendanceDates);
+  return {
+    ...student,
+    paidDates: [...new Set(paidDates.filter((date) => allowed.has(date)))].sort(),
+  };
+}
+
+function validatePayment(amount: number, collectedOn: string): Result<{ amount: number; collectedOn: string }> {
+  if (!Number.isInteger(amount) || amount <= 0) {
+    return { ok: false, error: "Số tiền không hợp lệ" };
+  }
+  if (!isCollectedOn(collectedOn)) {
+    return { ok: false, error: "Ngày thu tiền không hợp lệ" };
+  }
+  return { ok: true, value: { amount, collectedOn } };
+}
+
+function withPayment(
+  data: AppData,
+  tabId: string,
+  studentId: string,
+  paidDates: string[],
+  kind: TuitionPaymentKind,
+  amount: number,
+  collectedOn: string,
+  detail: { yearMonth?: string; sessionCount?: number }
+): Result<AppData> {
+  const paid = replaceStudent(data, tabId, studentId, (current) =>
+    withPaidDates(current, paidDates)
+  );
+  if (!paid.ok) return paid;
+  return {
+    ok: true,
+    value: withTabs(
+      paid.value,
+      paid.value.tabs.map((tab) =>
+        tab.id === tabId
+          ? {
+              ...tab,
+              payments: [
+                ...(tab.payments ?? []),
+                {
+                  id: createId(),
+                  studentId,
+                  collectedOn,
+                  kind,
+                  amount,
+                  ...detail,
+                },
+              ],
+            }
+          : tab
+      )
+    ),
+  };
+}
+
+export function payTuitionByMonth(
+  data: AppData,
+  tabId: string,
+  studentId: string,
+  yearMonth: string,
+  amount: number,
+  collectedOn: string
+): Result<AppData> {
+  const tab = findTab(data, tabId);
+  const student = tab?.students.find((item) => item.id === studentId);
+  if (!tab || !student) {
+    return { ok: false, error: !tab ? "Không tìm thấy lớp" : "Không tìm thấy học sinh" };
+  }
+  const payment = validatePayment(amount, collectedOn);
+  if (!payment.ok) return payment;
+  if (!/^\d{4}-\d{2}$/.test(yearMonth)) {
+    return { ok: false, error: "Tháng đóng học phí không hợp lệ" };
+  }
+  const monthDates = student.attendanceDates.filter((date) => date.startsWith(yearMonth));
+  if (monthDates.length === 0) {
+    return { ok: false, error: "Tháng này chưa có ngày điểm danh" };
+  }
+  if (monthAlreadyCollected(tab, student, yearMonth)) {
+    return { ok: false, error: "Tháng này đã thu rồi" };
+  }
+  return withPayment(
+    data,
+    tabId,
+    studentId,
+    [...paidDatesOf(student), ...monthDates],
+    "month",
+    payment.value.amount,
+    payment.value.collectedOn,
+    { yearMonth }
+  );
+}
+
+export function payTuitionByCourse(
+  data: AppData,
+  tabId: string,
+  studentId: string,
+  sessionCount: number,
+  amount: number,
+  collectedOn: string
+): Result<AppData> {
+  const tab = findTab(data, tabId);
+  const student = tab?.students.find((item) => item.id === studentId);
+  if (!tab || !student) {
+    return { ok: false, error: !tab ? "Không tìm thấy lớp" : "Không tìm thấy học sinh" };
+  }
+  const payment = validatePayment(amount, collectedOn);
+  if (!payment.ok) return payment;
+  if (!Number.isInteger(sessionCount) || sessionCount <= 0) {
+    return { ok: false, error: "Số buổi không hợp lệ" };
+  }
+  const unpaid = unpaidAttendanceDates(student);
+  if (unpaid.length < sessionCount) {
+    return { ok: false, error: "Chưa đủ số buổi" };
+  }
+  return withPayment(
+    data,
+    tabId,
+    studentId,
+    [...paidDatesOf(student), ...unpaid.slice(0, sessionCount)],
+    "session",
+    payment.value.amount,
+    payment.value.collectedOn,
+    { sessionCount }
+  );
+}
+
+export function classPayments(tab: Tab) {
+  return [...(tab.payments ?? [])].sort((left, right) => {
+    if (left.collectedOn === right.collectedOn) return right.id.localeCompare(left.id);
+    return right.collectedOn.localeCompare(left.collectedOn);
+  });
+}
+
+export function latestStudentPayment(tab: Tab, studentId: string): TuitionPayment | null {
+  return classPayments(tab).find((payment) => payment.studentId === studentId) ?? null;
+}
+
+export function paymentKindLabel(payment: TuitionPayment): string {
+  if (payment.kind === "month") {
+    return payment.yearMonth ? formatMonthLabel(payment.yearMonth) : strings.paymentMonth;
+  }
+  return payment.sessionCount ? `${payment.sessionCount} buổi` : strings.paymentSession;
+}
+
+export function monthAlreadyCollected(tab: Tab, student: Student, yearMonth: string): boolean {
+  const paidByMonth = (tab.payments ?? []).some(
+    (payment) =>
+      payment.studentId === student.id &&
+      payment.kind === "month" &&
+      payment.yearMonth === yearMonth
+  );
+  if (paidByMonth) return true;
+  const monthDates = student.attendanceDates.filter((date) => date.startsWith(yearMonth));
+  return monthDates.length > 0 && monthDates.every((date) => isDatePaid(student, date));
+}
+
+export function uncollectedMonths(tab: Tab, studentId: string): string[] {
+  const student = tab.students.find((item) => item.id === studentId);
+  if (!student) return [];
+  return attendanceMonths(student.attendanceDates).filter(
+    (yearMonth) => !monthAlreadyCollected(tab, student, yearMonth)
+  );
+}
+
+export function studentPaymentLine(payment: TuitionPayment): string {
+  return `${strings.collectedDate}: ${formatCollectedOn(payment.collectedOn)}  ${strings.collectedAmount}: ${formatMoney(payment.amount)}  ${paymentKindLabel(payment)}`;
+}
+
 export function classSummary(tab: Tab): {
   studentCount: number;
   teachingSessions: number;
   attendanceSessions: number;
-  feePerSession: number | null;
   tuition: number;
+  hasUnpaidStudents: boolean;
 } {
   const teachingDates = new Set(
     tab.students.flatMap((student) => student.attendanceDates)
@@ -349,13 +580,14 @@ export function classSummary(tab: Tab): {
     (total, student) => total + student.attendanceDates.length,
     0
   );
-  const feePerSession = tab.feePerSession ?? null;
   return {
     studentCount: tab.students.length,
     teachingSessions: teachingDates.size,
     attendanceSessions,
-    feePerSession,
-    tuition: (feePerSession ?? 0) * attendanceSessions,
+    tuition: (tab.payments ?? []).reduce((total, payment) => total + payment.amount, 0),
+    hasUnpaidStudents:
+      tab.students.some((student) => isTuitionPaid(student)) &&
+      tab.students.some((student) => !isTuitionPaid(student)),
   };
 }
 
