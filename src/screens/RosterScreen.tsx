@@ -82,10 +82,21 @@ export function RosterScreen({
   const [tuitionOpen, setTuitionOpen] = useState(false);
   const [usersOpen, setUsersOpen] = useState(false);
   const [uploadOk, setUploadOk] = useState(false);
+  const [syncOk, setSyncOk] = useState(false);
   const [syncOpen, setSyncOpen] = useState(false);
   const [syncConfirming, setSyncConfirming] = useState(false);
   const [syncError, setSyncError] = useState<string | null>(null);
+  const [waitKind, setWaitKind] = useState<"sync" | "upload" | null>(null);
+  const [waitSeconds, setWaitSeconds] = useState(0);
   const titleTap = useRef(0);
+
+  useEffect(() => {
+    if (!waitKind) return;
+    const timer = setInterval(() => {
+      setWaitSeconds((current) => current + 1);
+    }, 1000);
+    return () => clearInterval(timer);
+  }, [waitKind]);
 
   useEffect(() => {
     loadAppData(username).then((loaded) => {
@@ -122,6 +133,15 @@ export function RosterScreen({
       ? selectedTab?.students.find((student) => student.id === form.studentId) ?? null
       : null;
   const calendarTab = data.tabs.find((tab) => tab.id === calendarTabId) ?? null;
+
+  function beginWait(kind: "sync" | "upload") {
+    setWaitSeconds(1);
+    setWaitKind(kind);
+  }
+
+  function endWait() {
+    setWaitKind(null);
+  }
 
   function openHistory() {
     setHistoryOpen(true);
@@ -337,9 +357,12 @@ export function RosterScreen({
               titleTap.current = now;
             }}
           >
-            <Text style={styles.title} numberOfLines={1}>
-              {strings.appTitle} ({username})
-            </Text>
+            <View style={styles.titleRow}>
+              {syncOk ? <Text style={styles.uploadCheck}>✓</Text> : null}
+              <Text style={styles.title} numberOfLines={1}>
+                {strings.appTitle} ({username})
+              </Text>
+            </View>
           </Pressable>
           <Text style={styles.subtitle}>{strings.todayPrefix} {formatDisplayDate(today)}</Text>
         </View>
@@ -453,25 +476,31 @@ export function RosterScreen({
           <Pressable
             style={styles.updateOnline}
             onPress={async () => {
+              if (waitKind) return;
               setUploadOk(false);
-              await saveAppData(data, username);
-              const token = await loadGithubToken();
-              const saved = await uploadAllLocalData({
-                token,
-                username,
-                password,
-                data,
-              });
-              if (!saved.ok) {
-                setBanner(saved.error);
-                return;
+              beginWait("upload");
+              try {
+                await saveAppData(data, username);
+                const token = await loadGithubToken();
+                const saved = await uploadAllLocalData({
+                  token,
+                  username,
+                  password,
+                  data,
+                });
+                if (!saved.ok) {
+                  setBanner(saved.error);
+                  return;
+                }
+                const session = await loadSession();
+                if (session && session.password !== password) {
+                  onPasswordChange(session.password);
+                }
+                setUploadOk(true);
+                setBanner(strings.updateDone);
+              } finally {
+                endWait();
               }
-              const session = await loadSession();
-              if (session && session.password !== password) {
-                onPasswordChange(session.password);
-              }
-              setUploadOk(true);
-              setBanner(strings.updateDone);
             }}
           >
             <View style={styles.updateOnlineRow}>
@@ -581,26 +610,34 @@ export function RosterScreen({
           }}
           onAskConfirm={() => setSyncConfirming(true)}
           onConfirm={async () => {
-            const token = await loadGithubToken();
-            const online = await readAccount(token, username);
-            if (!online.ok) {
-              setSyncError(online.error);
-              return;
+            if (waitKind) return;
+            setSyncOk(false);
+            beginWait("sync");
+            try {
+              const token = await loadGithubToken();
+              const online = await readAccount(token, username);
+              if (!online.ok) {
+                setSyncError(online.error);
+                return;
+              }
+              if (!online.value) {
+                setSyncError("Chưa có dữ liệu online");
+                return;
+              }
+              await saveAppData(online.value.record.data, username);
+              const loaded = online.value.record.data;
+              const selection = firstSelection(loaded);
+              setData(loaded);
+              setSelectedTabId(selection.id);
+              setViewingHistory(false);
+              setHistoryOpen(false);
+              setSyncOpen(false);
+              setSyncConfirming(false);
+              setSyncOk(true);
+              setBanner(strings.syncDone);
+            } finally {
+              endWait();
             }
-            if (!online.value) {
-              setSyncError("Chưa có dữ liệu online");
-              return;
-            }
-            await saveAppData(online.value.record.data, username);
-            const loaded = online.value.record.data;
-            const selection = firstSelection(loaded);
-            setData(loaded);
-            setSelectedTabId(selection.id);
-            setViewingHistory(false);
-            setHistoryOpen(false);
-            setSyncOpen(false);
-            setSyncConfirming(false);
-            setBanner(strings.syncDone);
           }}
         />
       ) : null}
@@ -622,6 +659,11 @@ export function RosterScreen({
       {usersOpen && isAdmin(username) ? (
         <UserAdmin onMessage={setBanner} onClose={() => setUsersOpen(false)} />
       ) : null}
+      {waitKind ? (
+        <View style={styles.waitOverlay} pointerEvents="none">
+          <Text style={styles.waitTime}>{waitSeconds} giây</Text>
+        </View>
+      ) : null}
     </SafeAreaView>
   );
 }
@@ -638,7 +680,27 @@ const styles = StyleSheet.create({
     gap: 12,
   },
   headerTitle: { flexShrink: 0 },
+  titleRow: { flexDirection: "row", alignItems: "center", gap: 6 },
   title: { fontSize: 28, fontWeight: "700" },
+  waitOverlay: {
+    position: "absolute",
+    top: 0,
+    right: 0,
+    bottom: 0,
+    left: 0,
+    alignItems: "center",
+    justifyContent: "center",
+    zIndex: 50,
+  },
+  waitTime: {
+    color: "#007aff",
+    fontSize: 28,
+    fontWeight: "700",
+    backgroundColor: "#fff",
+    borderRadius: 12,
+    paddingHorizontal: 18,
+    paddingVertical: 10,
+  },
   subtitle: { color: "#8e8e93", marginTop: 2 },
   headerActions: {
     flexDirection: "row",
