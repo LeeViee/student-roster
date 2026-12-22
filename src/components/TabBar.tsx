@@ -6,9 +6,11 @@ type Props = {
   selectedTabId: string | null;
   onSelect: (tabId: string) => void;
   onAdd?: () => void;
+  onUsers?: () => void;
+  usersLabel?: string;
 };
 
-export function TabBar({ tabs, selectedTabId, onSelect, onAdd }: Props) {
+export function TabBar({ tabs, selectedTabId, onSelect, onAdd, onUsers, usersLabel }: Props) {
   return (
     <ScrollView
       horizontal
@@ -16,6 +18,11 @@ export function TabBar({ tabs, selectedTabId, onSelect, onAdd }: Props) {
       style={styles.scroll}
       contentContainerStyle={styles.row}
     >
+      {onUsers ? (
+        <Pressable onPress={onUsers} style={styles.users}>
+          <Text style={styles.usersText}>{usersLabel}</Text>
+        </Pressable>
+      ) : null}
       {onAdd ? (
         <Pressable onPress={onAdd} style={styles.add}>
           <Text style={styles.addText}>+</Text>
@@ -42,4 +49,6 @@ const styles = StyleSheet.create({
   tabTextSelected: { color: "#fff", fontWeight: "600" },
   add: { backgroundColor: "#fff", borderColor: "#e5e5ea", borderWidth: 1, borderRadius: 18, paddingHorizontal: 12, paddingVertical: 7 },
   addText: { color: "#007aff", fontSize: 18, fontWeight: "600" },
+  users: { backgroundColor: "#fff", borderColor: "#007aff", borderWidth: 1, borderRadius: 18, paddingHorizontal: 12, paddingVertical: 7 },
+  usersText: { color: "#007aff", fontSize: 15, fontWeight: "600" },
 });

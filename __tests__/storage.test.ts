@@ -1,6 +1,18 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { addTab, emptyAppData } from "../src/roster";
-import { loadAppData, saveAppData, STORAGE_KEY } from "../src/storage";
+import {
+  clearSession,
+  listLocalUsernames,
+  loadAdminPending,
+  loadAppData,
+  loadLastLogin,
+  loadSession,
+  saveAdminPending,
+  saveAppData,
+  saveLastLogin,
+  saveSession,
+  STORAGE_KEY,
+} from "../src/storage";
 
 describe("storage", () => {
   beforeEach(async () => {
@@ -9,6 +21,41 @@ describe("storage", () => {
 
   test("returns empty tabs when nothing is stored", async () => {
     await expect(loadAppData()).resolves.toEqual({ tabs: [], history: [] });
+  });
+
+  test("returns no last login when nothing is stored", async () => {
+    await expect(loadLastLogin()).resolves.toBeNull();
+  });
+
+  test("saves and reloads the last login username and password", async () => {
+    await saveLastLogin({ username: "VIET", password: "AbC" });
+    await expect(loadLastLogin()).resolves.toEqual({ username: "VIET", password: "AbC" });
+  });
+
+  test("returns empty admin changes when nothing is stored", async () => {
+    await expect(loadAdminPending()).resolves.toEqual({ deleted: [], passwords: {} });
+  });
+
+  test("saves pending user deletes and password changes", async () => {
+    await saveAdminPending({ deleted: ["1"], passwords: { LAN: "NewPass" } });
+    await expect(loadAdminPending()).resolves.toEqual({
+      deleted: ["1"],
+      passwords: { LAN: "NewPass" },
+    });
+  });
+
+  test("lists usernames that have local class data", async () => {
+    await saveAppData(emptyAppData(), "VIET");
+    await saveAppData(emptyAppData(), "LAN");
+    await expect(listLocalUsernames()).resolves.toEqual(["LAN", "VIET"]);
+  });
+
+  test("sign out clears the session and keeps the last login", async () => {
+    await saveSession({ username: "LAN", password: "secret" });
+    await saveLastLogin({ username: "LAN", password: "secret" });
+    await clearSession();
+    await expect(loadSession()).resolves.toBeNull();
+    await expect(loadLastLogin()).resolves.toEqual({ username: "LAN", password: "secret" });
   });
 
   test("returns empty tabs when stored data is unreadable", async () => {

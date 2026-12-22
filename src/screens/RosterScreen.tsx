@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { AppState, Pressable, SafeAreaView, ScrollView, StyleSheet, Text, View } from "react-native";
 import { ClassAttendanceCalendar } from "../components/ClassAttendanceCalendar";
 import { ClassSummary } from "../components/ClassSummary";
@@ -7,8 +7,12 @@ import { HistoryList } from "../components/HistoryList";
 import { NamePrompt } from "../components/NamePrompt";
 import { StudentForm } from "../components/StudentForm";
 import { StudentTable } from "../components/StudentTable";
+import { SyncDialog } from "../components/SyncDialog";
 import { TuitionDialog } from "../components/TuitionDialog";
 import { TabBar } from "../components/TabBar";
+import { UserAdmin } from "../components/UserAdmin";
+import { isAdmin } from "../account";
+import { readAccount } from "../cloud";
 import { formatDisplayDate, nowCollectedOn, parseDisplayDate, todayIso } from "../dates";
 import {
   addAttendanceDate,
@@ -28,7 +32,9 @@ import {
   toggleTodayAttendance,
   toggleTodayAttendanceForClass,
 } from "../roster";
-import { loadAppData, saveAppData } from "../storage";
+import { clearSession, loadAppData, loadSession, saveAppData } from "../storage";
+import { uploadAllLocalData } from "../upload";
+import { SYNC_TOKEN } from "../syncToken";
 import { strings } from "../strings";
 import { AppData, Result, StudentInput } from "../types";
 
@@ -51,7 +57,17 @@ function firstSelection(data: AppData): { id: string | null; viewingHistory: boo
   return { id: null, viewingHistory: false };
 }
 
-export function RosterScreen() {
+export function RosterScreen({
+  username,
+  password,
+  onSignOut,
+  onPasswordChange,
+}: {
+  username: string;
+  password: string;
+  onSignOut: () => void;
+  onPasswordChange: (password: string) => void;
+}) {
   const [today, setToday] = useState(todayIso);
   const [data, setData] = useState<AppData>(emptyAppData());
   const [selectedTabId, setSelectedTabId] = useState<string | null>(null);
@@ -65,16 +81,22 @@ export function RosterScreen() {
   const [calendarOpen, setCalendarOpen] = useState(false);
   const [calendarTabId, setCalendarTabId] = useState<string | null>(null);
   const [tuitionOpen, setTuitionOpen] = useState(false);
+  const [usersOpen, setUsersOpen] = useState(false);
+  const [uploadOk, setUploadOk] = useState(false);
+  const [syncOpen, setSyncOpen] = useState(false);
+  const [syncConfirming, setSyncConfirming] = useState(false);
+  const [syncError, setSyncError] = useState<string | null>(null);
+  const titleTap = useRef(0);
 
   useEffect(() => {
-    loadAppData().then((loaded) => {
+    loadAppData(username).then((loaded) => {
       const selection = firstSelection(loaded);
       setData(loaded);
       setSelectedTabId(selection.id);
       setViewingHistory(selection.viewingHistory);
       setHistoryOpen(false);
     });
-  }, []);
+  }, [username]);
 
   useEffect(() => {
     const refreshToday = () => {
@@ -119,7 +141,7 @@ export function RosterScreen() {
     nextViewingHistory = false
   ) {
     try {
-      await saveAppData(next);
+      await saveAppData(next, username);
       setData(next);
       setSelectedTabId(nextSelectedId);
       setViewingHistory(nextViewingHistory);
@@ -303,7 +325,23 @@ export function RosterScreen() {
     <SafeAreaView style={styles.screen}>
       <View style={styles.header}>
         <View style={styles.headerTitle}>
-          <Text style={styles.title} numberOfLines={1}>{strings.appTitle}</Text>
+          <Pressable
+            onPress={() => {
+              const now = Date.now();
+              if (now - titleTap.current < 500) {
+                titleTap.current = 0;
+                setSyncError(null);
+                setSyncConfirming(false);
+                setSyncOpen(true);
+                return;
+              }
+              titleTap.current = now;
+            }}
+          >
+            <Text style={styles.title} numberOfLines={1}>
+              {strings.appTitle} ({username})
+            </Text>
+          </Pressable>
           <Text style={styles.subtitle}>{strings.todayPrefix} {formatDisplayDate(today)}</Text>
         </View>
         <View style={styles.headerActions}>
@@ -325,9 +363,18 @@ export function RosterScreen() {
           ) : null}
         </View>
       </View>
-      {banner ? <Text style={styles.banner}>{banner}</Text> : null}
+      {banner ? (
+        <Text style={banner === strings.updateDone || banner === strings.syncDone || banner === strings.userUpdated || banner === strings.userDeleted ? styles.okBanner : styles.banner}>
+          {banner}
+        </Text>
+      ) : null}
       {data.tabs.length === 0 ? (
         <View style={styles.empty}>
+          {isAdmin(username) ? (
+            <Pressable style={styles.usersButton} onPress={() => setUsersOpen(true)}>
+              <Text style={styles.usersButtonText}>{strings.usersButton}</Text>
+            </Pressable>
+          ) : null}
           <Text style={styles.emptyText}>{strings.emptyTabs}</Text>
           <Pressable style={styles.primary} onPress={() => setForm({ type: "add-tab" })}>
             <Text style={styles.primaryText}>{strings.createFirstTab}</Text>
@@ -345,6 +392,8 @@ export function RosterScreen() {
             setSelectedTabId(tabId);
           }}
           onAdd={historyOpen ? undefined : () => setForm({ type: "add-tab" })}
+          onUsers={isAdmin(username) ? () => setUsersOpen(true) : undefined}
+          usersLabel={strings.usersButton}
         />
       )}
       <ScrollView>
@@ -401,6 +450,47 @@ export function RosterScreen() {
             <ClassSummary key={selectedTab.id} tab={selectedTab} />
           </>
         ) : null}
+        {viewingHistory || historyOpen ? null : (
+          <Pressable
+            style={styles.updateOnline}
+            onPress={async () => {
+              setUploadOk(false);
+              await saveAppData(data, username);
+              const saved = await uploadAllLocalData({
+                token: SYNC_TOKEN,
+                username,
+                password,
+                data,
+              });
+              if (!saved.ok) {
+                setBanner(saved.error);
+                return;
+              }
+              const session = await loadSession();
+              if (session && session.password !== password) {
+                onPasswordChange(session.password);
+              }
+              setUploadOk(true);
+              setBanner(strings.updateDone);
+            }}
+          >
+            <View style={styles.updateOnlineRow}>
+              {uploadOk ? <Text style={styles.uploadCheck}>✓</Text> : null}
+              <Text style={styles.updateOnlineText}>{strings.updateOnline}</Text>
+            </View>
+          </Pressable>
+        )}
+        {viewingHistory || historyOpen ? null : (
+          <Pressable
+            style={styles.signOut}
+            onPress={async () => {
+              await clearSession();
+              onSignOut();
+            }}
+          >
+            <Text style={styles.signOutText}>{strings.signOut}</Text>
+          </Pressable>
+        )}
       </ScrollView>
       {form.type === "add-tab" ? (
         <NamePrompt
@@ -480,6 +570,40 @@ export function RosterScreen() {
           }}
         />
       ) : null}
+      {syncOpen ? (
+        <SyncDialog
+          confirming={syncConfirming}
+          error={syncError}
+          onCancel={() => {
+            setSyncOpen(false);
+            setSyncConfirming(false);
+            setSyncError(null);
+          }}
+          onAskConfirm={() => setSyncConfirming(true)}
+          onConfirm={async () => {
+            const token = SYNC_TOKEN;
+            const online = await readAccount(token, username);
+            if (!online.ok) {
+              setSyncError(online.error);
+              return;
+            }
+            if (!online.value) {
+              setSyncError("Chưa có dữ liệu online");
+              return;
+            }
+            await saveAppData(online.value.record.data, username);
+            const loaded = online.value.record.data;
+            const selection = firstSelection(loaded);
+            setData(loaded);
+            setSelectedTabId(selection.id);
+            setViewingHistory(false);
+            setHistoryOpen(false);
+            setSyncOpen(false);
+            setSyncConfirming(false);
+            setBanner(strings.syncDone);
+          }}
+        />
+      ) : null}
       {confirm.type === "delete-tab" && selectedTab && !viewingHistory ? (
         <ConfirmDialog
           message={strings.confirmDeleteTab}
@@ -494,6 +618,9 @@ export function RosterScreen() {
             await persist(result.value, selection.id, true, selection.viewingHistory);
           }}
         />
+      ) : null}
+      {usersOpen && isAdmin(username) ? (
+        <UserAdmin onMessage={setBanner} onClose={() => setUsersOpen(false)} />
       ) : null}
     </SafeAreaView>
   );
@@ -535,10 +662,47 @@ const styles = StyleSheet.create({
   deleteButton: { borderColor: "#ff3b30" },
   deleteButtonText: { color: "#ff3b30", fontSize: 14, fontWeight: "600" },
   empty: { alignItems: "center", justifyContent: "center", gap: 16, padding: 24 },
+  usersButton: {
+    alignSelf: "flex-start",
+    backgroundColor: "#fff",
+    borderColor: "#007aff",
+    borderWidth: 1,
+    borderRadius: 18,
+    paddingHorizontal: 12,
+    paddingVertical: 7,
+  },
+  usersButtonText: { color: "#007aff", fontSize: 15, fontWeight: "600" },
   emptyText: { fontSize: 16, textAlign: "center" },
   primary: { backgroundColor: "#007aff", borderRadius: 10, paddingHorizontal: 16, paddingVertical: 10 },
   primaryText: { color: "#fff", fontWeight: "600" },
   banner: { color: "#ff3b30", paddingHorizontal: 16, paddingBottom: 8 },
+  okBanner: { color: "#34c759", paddingHorizontal: 16, paddingBottom: 8 },
   historyNote: { paddingHorizontal: 16, paddingBottom: 8, color: "#8e8e93", fontSize: 13 },
   historyEmpty: { paddingHorizontal: 16, paddingTop: 24, color: "#8e8e93", fontSize: 16, textAlign: "center" },
+  updateOnline: {
+    marginHorizontal: 16,
+    marginTop: 8,
+    marginBottom: 8,
+    backgroundColor: "#fff",
+    borderWidth: 1,
+    borderColor: "#007aff",
+    borderRadius: 10,
+    paddingVertical: 12,
+    alignItems: "center",
+  },
+  updateOnlineText: { color: "#007aff", fontSize: 16, fontWeight: "600" },
+  updateOnlineRow: { flexDirection: "row", alignItems: "center", gap: 6 },
+  uploadCheck: { color: "#34c759", fontSize: 14, fontWeight: "700" },
+  signOut: {
+    marginHorizontal: 16,
+    marginTop: 8,
+    marginBottom: 24,
+    backgroundColor: "#fff",
+    borderWidth: 1,
+    borderColor: "#8e8e93",
+    borderRadius: 10,
+    paddingVertical: 12,
+    alignItems: "center",
+  },
+  signOutText: { color: "#8e8e93", fontSize: 16, fontWeight: "600" },
 });
