@@ -2,16 +2,17 @@ import { useState } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import { createAccount } from "../login";
 import { strings } from "../strings";
-import { SYNC_TOKEN } from "../syncToken";
 import { AppData } from "../types";
 import { AuthField } from "./AuthField";
 
 type Props = {
+  token: string;
   onCancel: () => void;
   onCreated: (session: { username: string; password: string; data: AppData }) => void;
+  onInvalidToken: () => void;
 };
 
-export function CreateUserDialog({ onCancel, onCreated }: Props) {
+export function CreateUserDialog({ token, onCancel, onCreated, onInvalidToken }: Props) {
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
@@ -21,10 +22,11 @@ export function CreateUserDialog({ onCancel, onCreated }: Props) {
   async function confirm() {
     if (busy) return;
     setBusy(true);
-    const result = await createAccount({ username, password, token: SYNC_TOKEN });
+    const result = await createAccount({ username, password, token });
     setBusy(false);
     if (!result.ok) {
       setError(result.error);
+      if (result.error === "Mã GitHub không hợp lệ") onInvalidToken();
       return;
     }
     onCreated(result.value);

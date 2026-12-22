@@ -3,9 +3,8 @@ import { Modal, Pressable, StyleSheet, Text, View } from "react-native";
 
 import { ADMIN_USERNAME } from "../account";
 import { AccountSummary, listAccounts } from "../cloud";
-import { loadAdminPending, saveAdminPending } from "../storage";
+import { loadAdminPending, loadGithubToken, saveAdminPending } from "../storage";
 import { strings } from "../strings";
-import { SYNC_TOKEN } from "../syncToken";
 import { ConfirmDialog } from "./ConfirmDialog";
 import { UpdateUserDialog } from "./UpdateUserDialog";
 
@@ -26,7 +25,8 @@ export function UserAdmin({ onMessage, onClose }: Props) {
 
   useEffect(() => {
     let cancelled = false;
-    Promise.all([listAccounts(SYNC_TOKEN), loadAdminPending()]).then(([result, pending]) => {
+    Promise.all([loadGithubToken(), loadAdminPending()]).then(async ([token, pending]) => {
+      const result = await listAccounts(token);
       if (cancelled) return;
       if (!result.ok) {
         onMessage(result.error);

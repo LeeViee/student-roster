@@ -1,7 +1,7 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { addTab, emptyAppData } from "../src/roster";
 import { createAccount, loginAccount } from "../src/login";
-import { loadAppData, loadLastLogin, loadSession, saveAppData } from "../src/storage";
+import { loadAppData, loadGithubToken, loadLastLogin, loadSession, saveAppData } from "../src/storage";
 
 function encode(value: unknown): string {
   const bytes = new TextEncoder().encode(JSON.stringify(value));
@@ -66,6 +66,7 @@ describe("login", () => {
     expect(result.value.data.tabs[0].name).toBe("Đàn máy");
     await expect(loadSession()).resolves.toEqual({ username: "VIET", password: "secret" });
     await expect(loadLastLogin()).resolves.toEqual({ username: "VIET", password: "secret" });
+    await expect(loadGithubToken()).resolves.toBe("token");
     await expect(loadAppData("VIET")).resolves.toEqual(created.value);
   });
 
@@ -129,6 +130,7 @@ describe("login", () => {
     await expect(loadAppData("VIET")).resolves.toEqual(emptyAppData());
     await expect(loadSession()).resolves.toEqual({ username: "VIET", password: "secret" });
     await expect(loadLastLogin()).resolves.toEqual({ username: "VIET", password: "secret" });
+    await expect(loadGithubToken()).resolves.toBe("token");
     expect(fetchMock).toHaveBeenCalledTimes(2);
     const putBody = JSON.parse(String(fetchMock.mock.calls[1][1]?.body));
     const decoded = new TextDecoder().decode(

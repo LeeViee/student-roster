@@ -5,10 +5,12 @@ import {
   listLocalUsernames,
   loadAdminPending,
   loadAppData,
+  loadGithubToken,
   loadLastLogin,
   loadSession,
   saveAdminPending,
   saveAppData,
+  saveGithubToken,
   saveLastLogin,
   saveSession,
   STORAGE_KEY,
@@ -25,6 +27,15 @@ describe("storage", () => {
 
   test("returns no last login when nothing is stored", async () => {
     await expect(loadLastLogin()).resolves.toBeNull();
+  });
+
+  test("returns an empty GitHub token when nothing is stored", async () => {
+    await expect(loadGithubToken()).resolves.toBe("");
+  });
+
+  test("saves and reloads the GitHub token", async () => {
+    await saveGithubToken("  local-token  ");
+    await expect(loadGithubToken()).resolves.toBe("local-token");
   });
 
   test("saves and reloads the last login username and password", async () => {

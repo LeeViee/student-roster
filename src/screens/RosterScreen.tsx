@@ -32,9 +32,8 @@ import {
   toggleTodayAttendance,
   toggleTodayAttendanceForClass,
 } from "../roster";
-import { clearSession, loadAppData, loadSession, saveAppData } from "../storage";
+import { clearSession, loadAppData, loadGithubToken, loadSession, saveAppData } from "../storage";
 import { uploadAllLocalData } from "../upload";
-import { SYNC_TOKEN } from "../syncToken";
 import { strings } from "../strings";
 import { AppData, Result, StudentInput } from "../types";
 
@@ -456,8 +455,9 @@ export function RosterScreen({
             onPress={async () => {
               setUploadOk(false);
               await saveAppData(data, username);
+              const token = await loadGithubToken();
               const saved = await uploadAllLocalData({
-                token: SYNC_TOKEN,
+                token,
                 username,
                 password,
                 data,
@@ -581,7 +581,7 @@ export function RosterScreen({
           }}
           onAskConfirm={() => setSyncConfirming(true)}
           onConfirm={async () => {
-            const token = SYNC_TOKEN;
+            const token = await loadGithubToken();
             const online = await readAccount(token, username);
             if (!online.ok) {
               setSyncError(online.error);

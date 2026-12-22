@@ -3,6 +3,7 @@ export const strings = {
   loginTitle: "Đăng nhập",
   username: "User",
   password: "Pass",
+  githubToken: "Mã GitHub",
   login: "Đăng nhập",
   createUser: "Tạo user",
   confirmLogin: "Xác nhận",

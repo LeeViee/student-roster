@@ -1,9 +1,9 @@
 import { useEffect, useState } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
+import { normalizeGithubToken, shouldShowGithubTokenField } from "../githubToken";
 import { loginAccount } from "../login";
-import { loadLastLogin } from "../storage";
+import { loadGithubToken, loadLastLogin, saveGithubToken } from "../storage";
 import { strings } from "../strings";
-import { SYNC_TOKEN } from "../syncToken";
 import { AppData } from "../types";
 import { AuthField } from "./AuthField";
 import { CreateUserDialog } from "./CreateUserDialog";
@@ -15,6 +15,10 @@ type Props = {
 export function LoginScreen({ onEntered }: Props) {
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
+  const [token, setToken] = useState("");
+  const [savedToken, setSavedToken] = useState("");
+  const [showToken, setShowToken] = useState(false);
+  const [tokenReady, setTokenReady] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -26,19 +30,55 @@ export function LoginScreen({ onEntered }: Props) {
       setUsername(saved.username);
       setPassword(saved.password);
     });
+    loadGithubToken().then((saved) => {
+      setSavedToken(saved);
+      setToken("");
+      setShowToken(shouldShowGithubTokenField(saved));
+      setTokenReady(true);
+    });
   }, []);
+
+  async function confirmToken() {
+    const next = normalizeGithubToken(token);
+    if (!next) {
+      setError("Hãy nhập mã GitHub");
+      return;
+    }
+    await saveGithubToken(next);
+    setSavedToken(next);
+    setToken("");
+    setShowToken(false);
+    setError(null);
+  }
+
+  function requireSavedToken(): string | null {
+    if (!savedToken.trim()) {
+      setError("Hãy nhập mã GitHub");
+      setShowToken(true);
+      return null;
+    }
+    return savedToken;
+  }
 
   async function login() {
     if (busy) return;
+    const current = requireSavedToken();
+    if (!current) return;
     setBusy(true);
-    const result = await loginAccount({ username, password, token: SYNC_TOKEN });
+    const result = await loginAccount({ username, password, token: current });
     setBusy(false);
     if (!result.ok) {
       setError(result.error);
+      if (result.error === "Mã GitHub không hợp lệ") {
+        setSavedToken("");
+        setShowToken(true);
+      }
       return;
     }
     onEntered(result.value);
   }
+
+  if (!tokenReady) return null;
 
   return (
     <View style={styles.screen}>
@@ -62,6 +102,15 @@ export function LoginScreen({ onEntered }: Props) {
             onPress: () => setShowPassword((current) => !current),
           }}
         />
+        {showToken ? (
+          <>
+            <Text style={styles.label}>{strings.githubToken}</Text>
+            <AuthField icon="key" value={token} onChangeText={setToken} secureTextEntry />
+            <Pressable style={styles.secondaryButton} onPress={confirmToken}>
+              <Text style={styles.secondaryButtonText}>{strings.confirmLogin}</Text>
+            </Pressable>
+          </>
+        ) : null}
         {error ? <Text style={styles.error}>{error}</Text> : null}
         <Pressable style={styles.button} onPress={login}>
           <Text style={styles.buttonText}>{strings.login}</Text>
@@ -69,6 +118,7 @@ export function LoginScreen({ onEntered }: Props) {
         <Pressable
           style={styles.secondaryButton}
           onPress={() => {
+            if (!requireSavedToken()) return;
             setError(null);
             setCreateOpen(true);
           }}
@@ -77,7 +127,15 @@ export function LoginScreen({ onEntered }: Props) {
         </Pressable>
       </View>
       {createOpen ? (
-        <CreateUserDialog onCancel={() => setCreateOpen(false)} onCreated={onEntered} />
+        <CreateUserDialog
+          token={savedToken}
+          onCancel={() => setCreateOpen(false)}
+          onCreated={onEntered}
+          onInvalidToken={() => {
+            setSavedToken("");
+            setShowToken(true);
+          }}
+        />
       ) : null}
     </View>
   );
