@@ -232,6 +232,93 @@ export function toggleTodayAttendance(
     : addAttendanceDate(data, tabId, studentId, today);
 }
 
+export function toggleTodayAttendanceForClass(
+  data: AppData,
+  tabId: string,
+  today: string
+): Result<AppData> {
+  const tab = findTab(data, tabId);
+  if (!tab) return { ok: false, error: "Không tìm thấy lớp" };
+  const validated = validateAttendanceDate(today);
+  if (!validated.ok) return validated;
+  const allPresent =
+    tab.students.length > 0 &&
+    tab.students.every((student) => student.attendanceDates.includes(validated.value));
+  return {
+    ok: true,
+    value: withTabs(
+      data,
+      data.tabs.map((item) =>
+        item.id === tabId
+          ? {
+              ...item,
+              students: item.students.map((student) => ({
+                ...student,
+                attendanceDates: allPresent
+                  ? student.attendanceDates.filter((date) => date !== validated.value)
+                  : student.attendanceDates.includes(validated.value)
+                    ? student.attendanceDates
+                    : [...student.attendanceDates, validated.value].sort(),
+              })),
+            }
+          : item
+      )
+    ),
+  };
+}
+
+export function fullyPresentClassDates(tab: Tab): string[] {
+  if (tab.students.length === 0) return [];
+  const [first, ...rest] = tab.students;
+  return first.attendanceDates
+    .filter((date) => rest.every((student) => student.attendanceDates.includes(date)))
+    .sort();
+}
+
+export function setClassAttendanceDates(
+  data: AppData,
+  tabId: string,
+  selectedDates: string[],
+  today: string
+): Result<AppData> {
+  const tab = findTab(data, tabId);
+  if (!tab) return { ok: false, error: "Không tìm thấy lớp" };
+  const uniqueDates: string[] = [];
+  for (const isoDate of selectedDates) {
+    const validated = validateAttendanceDate(isoDate);
+    if (!validated.ok) return validated;
+    if (validated.value > today) {
+      return { ok: false, error: "Không điểm danh ngày tương lai" };
+    }
+    if (!uniqueDates.includes(validated.value)) uniqueDates.push(validated.value);
+  }
+  uniqueDates.sort();
+  const previouslyFull = fullyPresentClassDates(tab);
+  return {
+    ok: true,
+    value: withTabs(
+      data,
+      data.tabs.map((item) =>
+        item.id === tabId
+          ? {
+              ...item,
+              students: item.students.map((student) => {
+                const kept = student.attendanceDates.filter(
+                  (date) => uniqueDates.includes(date) || !previouslyFull.includes(date)
+                );
+                const next = [...kept];
+                for (const date of uniqueDates) {
+                  if (!next.includes(date)) next.push(date);
+                }
+                return { ...student, attendanceDates: next.sort() };
+              }),
+            }
+          : item
+      )
+    ),
+  };
+}
+
 export function studentsWithStt(students: Student[]): (Student & { stt: number })[] {
   return students.map((student, index) => ({ ...student, stt: index + 1 }));
 }

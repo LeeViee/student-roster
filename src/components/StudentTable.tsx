@@ -9,6 +9,8 @@ type Props = {
   today: string;
   readOnly?: boolean;
   onToggleAttendance: (student: Student) => void;
+  onToggleAllAttendance: () => void;
+  onOpenClassCalendar: () => void;
   onEdit: (student: Student) => void;
   onAdd: () => void;
 };
@@ -40,22 +42,69 @@ function StudentName({
   );
 }
 
+function ClassAttendanceToggle({
+  allPresent,
+  onToggle,
+  onOpenCalendar,
+}: {
+  allPresent: boolean;
+  onToggle: () => void;
+  onOpenCalendar: () => void;
+}) {
+  const longPressed = useRef(false);
+
+  return (
+    <Pressable
+      onLongPress={() => {
+        longPressed.current = true;
+        onOpenCalendar();
+      }}
+      onPress={() => {
+        if (longPressed.current) {
+          longPressed.current = false;
+          return;
+        }
+        onToggle();
+      }}
+      delayLongPress={450}
+      hitSlop={8}
+    >
+      <View style={[styles.box, allPresent && styles.boxOn]}>
+        {allPresent ? <Text style={styles.boxMark}>✓</Text> : null}
+      </View>
+    </Pressable>
+  );
+}
+
 export function StudentTable({
   students,
   today,
   readOnly = false,
   onToggleAttendance,
+  onToggleAllAttendance,
+  onOpenClassCalendar,
   onEdit,
   onAdd,
 }: Props) {
   const rows = studentsWithStt(students);
+  const allPresent =
+    students.length > 0 && students.every((student) => isPresentOn(student, today));
   return (
     <ScrollView horizontal>
       <View style={styles.table}>
         <View style={[styles.row, styles.header]}>
           <Text style={[styles.cell, styles.stt]}>{strings.stt}</Text>
           <Text style={[styles.cell, styles.name]}>{strings.fullName}</Text>
-          <Text style={[styles.cell, styles.attendance]}>{strings.attendance}</Text>
+          <View style={styles.attendanceHeader}>
+            {readOnly || students.length === 0 ? null : (
+              <ClassAttendanceToggle
+                allPresent={allPresent}
+                onToggle={onToggleAllAttendance}
+                onOpenCalendar={onOpenClassCalendar}
+              />
+            )}
+            <Text style={styles.cell}>{strings.attendance}</Text>
+          </View>
           <Text style={[styles.cell, styles.school]}>{strings.schoolClass}</Text>
           <Text style={[styles.cell, styles.phone]}>{strings.phone}</Text>
           <Text style={[styles.cell, styles.sessions]}>{strings.sessions}</Text>
@@ -105,7 +154,7 @@ export function StudentTable({
 }
 
 const styles = StyleSheet.create({
-  table: { minWidth: 760, backgroundColor: "#fff", borderRadius: 12, overflow: "hidden", marginHorizontal: 16 },
+  table: { minWidth: 800, backgroundColor: "#fff", borderRadius: 12, overflow: "hidden", marginHorizontal: 16 },
   row: { flexDirection: "row", alignItems: "center", borderTopWidth: 1, borderTopColor: "#f2f2f7", paddingVertical: 12, paddingHorizontal: 8 },
   header: { backgroundColor: "#f9f9fb", borderTopWidth: 0 },
   cell: { fontSize: 14, color: "#1c1c1e" },
@@ -115,7 +164,8 @@ const styles = StyleSheet.create({
   school: { width: 70 },
   phone: { width: 140 },
   sessions: { width: 80 },
-  attendance: { width: 90 },
+  attendance: { width: 130 },
+  attendanceHeader: { width: 130, flexDirection: "row", alignItems: "center", gap: 6 },
   edit: { width: 56 },
   editText: { color: "#007aff", fontWeight: "600" },
   add: { color: "#007aff", fontSize: 22, fontWeight: "600" },
@@ -123,4 +173,7 @@ const styles = StyleSheet.create({
   checkOn: { backgroundColor: "#34c759", borderColor: "#34c759" },
   checkText: { color: "#c7c7cc", fontWeight: "700" },
   checkTextOn: { color: "#fff" },
+  box: { width: 22, height: 22, borderRadius: 4, borderWidth: 2, borderColor: "#007aff", backgroundColor: "#fff", alignItems: "center", justifyContent: "center" },
+  boxOn: { backgroundColor: "#34c759", borderColor: "#34c759" },
+  boxMark: { color: "#fff", fontWeight: "700", fontSize: 14, lineHeight: 16 },
 });

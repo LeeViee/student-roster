@@ -1,4 +1,4 @@
-import { formatDisplayDate, numberedAttendanceDates, parseDisplayDate, todayIso } from "../src/dates";
+import { calendarMonthCells, formatDisplayDate, numberedAttendanceDates, parseDisplayDate, todayIso } from "../src/dates";
 import {
   formatClassFeeInput,
   formatCommaMoney,
@@ -136,6 +136,20 @@ describe("money and dates", () => {
       { stt: 2, isoDate: "2026-12-05" },
       { stt: 3, isoDate: "2026-12-19" },
     ]);
+  });
+
+  test("builds a Monday-first calendar month", () => {
+    const cells = calendarMonthCells(2000, 8);
+    expect(cells.slice(0, 7)).toEqual([
+      null,
+      null,
+      null,
+      null,
+      "2000-09-01",
+      "2000-09-02",
+      "2000-09-03",
+    ]);
+    expect(cells.filter(Boolean)).toHaveLength(30);
   });
 
   test("parses Vietnamese display dates", () => {

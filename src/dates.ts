@@ -32,6 +32,17 @@ export function isIsoDate(value: string): boolean {
   );
 }
 
+export function calendarMonthCells(year: number, monthIndex: number): (string | null)[] {
+  const firstWeekday = (new Date(year, monthIndex, 1).getDay() + 6) % 7;
+  const daysInMonth = new Date(year, monthIndex + 1, 0).getDate();
+  const cells: (string | null)[] = Array.from({ length: firstWeekday }, () => null);
+  for (let day = 1; day <= daysInMonth; day += 1) {
+    cells.push(todayIso(new Date(year, monthIndex, day)));
+  }
+  while (cells.length % 7 !== 0) cells.push(null);
+  return cells;
+}
+
 export function parseDisplayDate(displayDate: string): Result<string> {
   const trimmed = displayDate.trim();
   if (!trimmed) return { ok: false, error: "Ngày điểm danh không được để trống" };

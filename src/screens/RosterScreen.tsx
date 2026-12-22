@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { AppState, Pressable, SafeAreaView, ScrollView, StyleSheet, Text, View } from "react-native";
+import { ClassAttendanceCalendar } from "../components/ClassAttendanceCalendar";
 import { ClassSummary } from "../components/ClassSummary";
 import { ConfirmDialog } from "../components/ConfirmDialog";
 import { HistoryList } from "../components/HistoryList";
@@ -18,9 +19,12 @@ import {
   duplicateTab,
   editStudent,
   emptyAppData,
+  fullyPresentClassDates,
   renameTab,
+  setClassAttendanceDates,
   setTabFee,
   toggleTodayAttendance,
+  toggleTodayAttendanceForClass,
 } from "../roster";
 import { loadAppData, saveAppData } from "../storage";
 import { strings } from "../strings";
@@ -56,6 +60,8 @@ export function RosterScreen() {
   const [error, setError] = useState<string | null>(null);
   const [banner, setBanner] = useState<string | null>(null);
   const [draftDates, setDraftDates] = useState<string[]>([]);
+  const [calendarOpen, setCalendarOpen] = useState(false);
+  const [calendarTabId, setCalendarTabId] = useState<string | null>(null);
 
   useEffect(() => {
     loadAppData().then((loaded) => {
@@ -91,12 +97,15 @@ export function RosterScreen() {
     form.type === "edit-student"
       ? selectedTab?.students.find((student) => student.id === form.studentId) ?? null
       : null;
+  const calendarTab = data.tabs.find((tab) => tab.id === calendarTabId) ?? null;
 
   function openHistory() {
     setHistoryOpen(true);
     setViewingHistory(false);
     setForm({ type: "none" });
     setConfirm({ type: "none" });
+    setCalendarOpen(false);
+    setCalendarTabId(null);
     setError(null);
   }
 
@@ -117,6 +126,8 @@ export function RosterScreen() {
       if (closeForm) {
         setForm({ type: "none" });
         setConfirm({ type: "none" });
+        setCalendarOpen(false);
+        setCalendarTabId(null);
         setDraftDates([]);
       }
     } catch {
@@ -287,6 +298,8 @@ export function RosterScreen() {
           onSelect={(tabId) => {
             setHistoryOpen(false);
             setViewingHistory(false);
+            setCalendarOpen(false);
+            setCalendarTabId(null);
             setSelectedTabId(tabId);
           }}
           onAdd={historyOpen ? undefined : () => setForm({ type: "add-tab" })}
@@ -322,6 +335,20 @@ export function RosterScreen() {
                   selectedTab.id,
                   false
                 );
+              }}
+              onToggleAllAttendance={() => {
+                const currentToday = todayIso();
+                setToday(currentToday);
+                apply(
+                  toggleTodayAttendanceForClass(data, selectedTab.id, currentToday),
+                  selectedTab.id,
+                  false
+                );
+              }}
+              onOpenClassCalendar={() => {
+                setError(null);
+                setCalendarTabId(selectedTab.id);
+                setCalendarOpen(true);
               }}
               onEdit={(student) => setForm({ type: "edit-student", studentId: student.id })}
               onAdd={() => {
@@ -387,6 +414,35 @@ export function RosterScreen() {
             setError(null);
           }}
           onSave={(name) => apply(renameTab(data, selectedTab.id, name), selectedTab.id)}
+        />
+      ) : null}
+      {calendarOpen && calendarTab && !viewingHistory ? (
+        <ClassAttendanceCalendar
+          today={today}
+          initialDates={fullyPresentClassDates(calendarTab)}
+          error={error}
+          onCancel={() => {
+            setCalendarOpen(false);
+            setCalendarTabId(null);
+            setError(null);
+          }}
+          onSave={async (dates) => {
+            const currentToday = todayIso();
+            setToday(currentToday);
+            const result = setClassAttendanceDates(
+              data,
+              calendarTab.id,
+              dates,
+              currentToday
+            );
+            if (!result.ok) {
+              setError(result.error);
+              return;
+            }
+            await persist(result.value, calendarTab.id, false);
+            setCalendarOpen(false);
+            setCalendarTabId(null);
+          }}
         />
       ) : null}
       {confirm.type === "delete-tab" && selectedTab && !viewingHistory ? (

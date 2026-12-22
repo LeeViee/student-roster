@@ -13,8 +13,10 @@ import {
   classSummary,
   sessionCount,
   setTabFee,
+  setClassAttendanceDates,
   studentsWithStt,
   toggleTodayAttendance,
+  toggleTodayAttendanceForClass,
   tuitionAmount,
 } from "../src/roster";
 
@@ -181,6 +183,130 @@ describe("roster", () => {
     expect(isPresentOn(updated, "2026-12-20")).toBe(true);
     expect(sessionCount(updated)).toBe(2);
     expect(updated.attendanceDates).toEqual(["2026-12-19", "2026-12-20"]);
+  });
+
+  test("marks or clears today's attendance for the whole class", () => {
+    const data = setupStudent();
+    const tabId = data.tabs[0].id;
+    const second = addStudent(data, tabId, {
+      fullName: "Trần Gia Bảo",
+      schoolClass: "4A2",
+      phone: "0912888111",
+      feeInput: "0",
+    });
+    if (!second.ok) throw new Error("second student setup failed");
+    const oneMarked = toggleTodayAttendance(
+      second.value,
+      tabId,
+      second.value.tabs[0].students[0].id,
+      "2026-12-22"
+    );
+    if (!oneMarked.ok) throw new Error("attendance setup failed");
+
+    const markedAll = toggleTodayAttendanceForClass(oneMarked.value, tabId, "2026-12-22");
+    expect(markedAll.ok).toBe(true);
+    if (!markedAll.ok) return;
+    expect(
+      markedAll.value.tabs[0].students.every((student) =>
+        isPresentOn(student, "2026-12-22")
+      )
+    ).toBe(true);
+    expect(markedAll.value.tabs[0].students.map(sessionCount)).toEqual([1, 1]);
+
+    const clearedAll = toggleTodayAttendanceForClass(markedAll.value, tabId, "2026-12-22");
+    expect(clearedAll.ok).toBe(true);
+    if (!clearedAll.ok) return;
+    expect(
+      clearedAll.value.tabs[0].students.every(
+        (student) => !isPresentOn(student, "2026-12-22")
+      )
+    ).toBe(true);
+    expect(clearedAll.value.tabs[0].students.map(sessionCount)).toEqual([0, 0]);
+  });
+
+  test("marks the whole class on several past dates without duplicating a day", () => {
+    const data = setupStudent();
+    const tabId = data.tabs[0].id;
+    const second = addStudent(data, tabId, {
+      fullName: "Trần Gia Bảo",
+      schoolClass: "4A2",
+      phone: "0912888111",
+      feeInput: "0",
+    });
+    if (!second.ok) throw new Error("second student setup failed");
+    const oneMarked = addAttendanceDate(
+      second.value,
+      tabId,
+      second.value.tabs[0].students[0].id,
+      "2026-12-19"
+    );
+    if (!oneMarked.ok) throw new Error("attendance setup failed");
+
+    const marked = setClassAttendanceDates(
+      oneMarked.value,
+      tabId,
+      ["2026-12-19", "2026-12-20"],
+      "2026-12-22"
+    );
+    expect(marked.ok).toBe(true);
+    if (!marked.ok) return;
+    expect(marked.value.tabs[0].students.map((student) => student.attendanceDates)).toEqual([
+      ["2026-12-19", "2026-12-20"],
+      ["2026-12-19", "2026-12-20"],
+    ]);
+    expect(marked.value.tabs[0].students.map(sessionCount)).toEqual([2, 2]);
+
+    expect(
+      setClassAttendanceDates(marked.value, tabId, ["2026-12-23"], "2026-12-22")
+    ).toEqual({
+      ok: false,
+      error: "Không điểm danh ngày tương lai",
+    });
+
+    const unmarked = setClassAttendanceDates(
+      marked.value,
+      tabId,
+      ["2026-12-20"],
+      "2026-12-22"
+    );
+    expect(unmarked.ok).toBe(true);
+    if (!unmarked.ok) return;
+    expect(unmarked.value.tabs[0].students.map((student) => student.attendanceDates)).toEqual([
+      ["2026-12-20"],
+      ["2026-12-20"],
+    ]);
+  });
+
+  test("keeps a partial past date when saving class calendar dates", () => {
+    const data = setupStudent();
+    const tabId = data.tabs[0].id;
+    const second = addStudent(data, tabId, {
+      fullName: "Trần Gia Bảo",
+      schoolClass: "4A2",
+      phone: "0912888111",
+      feeInput: "0",
+    });
+    if (!second.ok) throw new Error("second student setup failed");
+    const oneMarked = addAttendanceDate(
+      second.value,
+      tabId,
+      second.value.tabs[0].students[0].id,
+      "2026-12-19"
+    );
+    if (!oneMarked.ok) throw new Error("attendance setup failed");
+
+    const marked = setClassAttendanceDates(
+      oneMarked.value,
+      tabId,
+      ["2026-12-20"],
+      "2026-12-22"
+    );
+    expect(marked.ok).toBe(true);
+    if (!marked.ok) return;
+    expect(marked.value.tabs[0].students.map((student) => student.attendanceDates)).toEqual([
+      ["2026-12-19", "2026-12-20"],
+      ["2026-12-20"],
+    ]);
   });
 
   test("adds and deletes attendance dates without duplicates", () => {
