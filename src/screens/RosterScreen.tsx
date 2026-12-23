@@ -25,6 +25,7 @@ import {
   editStudent,
   emptyAppData,
   fullyPresentClassDates,
+  isPresentOn,
   latestStudentPayment,
   payTuitionByCourse,
   renameTab,
@@ -49,7 +50,9 @@ type ConfirmState =
   | { type: "none" }
   | { type: "delete-tab" }
   | { type: "delete-student"; studentId: string }
-  | { type: "delete-date"; isoDate: string };
+  | { type: "delete-date"; isoDate: string }
+  | { type: "attendance-student"; studentId: string; fullName: string; present: boolean }
+  | { type: "attendance-all"; allPresent: boolean };
 
 function firstSelection(data: AppData): { id: string | null; viewingHistory: boolean } {
   if (data.tabs[0]) return { id: data.tabs[0].id, viewingHistory: false };
@@ -443,20 +446,22 @@ export function RosterScreen({
               onToggleAttendance={(student) => {
                 const currentToday = todayIso();
                 setToday(currentToday);
-                apply(
-                  toggleTodayAttendance(data, selectedTab.id, student.id, currentToday),
-                  selectedTab.id,
-                  false
-                );
+                setConfirm({
+                  type: "attendance-student",
+                  studentId: student.id,
+                  fullName: student.fullName,
+                  present: isPresentOn(student, currentToday),
+                });
               }}
               onToggleAllAttendance={() => {
                 const currentToday = todayIso();
                 setToday(currentToday);
-                apply(
-                  toggleTodayAttendanceForClass(data, selectedTab.id, currentToday),
-                  selectedTab.id,
-                  false
-                );
+                setConfirm({
+                  type: "attendance-all",
+                  allPresent:
+                    selectedTab.students.length > 0 &&
+                    selectedTab.students.every((student) => isPresentOn(student, currentToday)),
+                });
               }}
               onOpenClassCalendar={() => {
                 setError(null);
@@ -653,6 +658,47 @@ export function RosterScreen({
             }
             const selection = firstSelection(result.value);
             await persist(result.value, selection.id, true, selection.viewingHistory);
+          }}
+        />
+      ) : null}
+      {confirm.type === "attendance-student" && selectedTab && !viewingHistory ? (
+        <ConfirmDialog
+          message={`${confirm.present ? strings.confirmUnmarkAttendance : strings.confirmMarkAttendance} ${confirm.fullName} ${strings.confirmAttendanceToday}`}
+          confirmLabel={strings.confirmAttendance}
+          destructive={false}
+          onCancel={() => setConfirm({ type: "none" })}
+          onConfirm={async () => {
+            const studentId = confirm.studentId;
+            const currentToday = todayIso();
+            setToday(currentToday);
+            setConfirm({ type: "none" });
+            await apply(
+              toggleTodayAttendance(data, selectedTab.id, studentId, currentToday),
+              selectedTab.id,
+              false
+            );
+          }}
+        />
+      ) : null}
+      {confirm.type === "attendance-all" && selectedTab && !viewingHistory ? (
+        <ConfirmDialog
+          message={
+            confirm.allPresent
+              ? strings.confirmUnmarkAllAttendance
+              : strings.confirmMarkAllAttendance
+          }
+          confirmLabel={strings.confirmAttendance}
+          destructive={false}
+          onCancel={() => setConfirm({ type: "none" })}
+          onConfirm={async () => {
+            const currentToday = todayIso();
+            setToday(currentToday);
+            setConfirm({ type: "none" });
+            await apply(
+              toggleTodayAttendanceForClass(data, selectedTab.id, currentToday),
+              selectedTab.id,
+              false
+            );
           }}
         />
       ) : null}
