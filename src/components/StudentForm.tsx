@@ -2,7 +2,7 @@ import { useMemo, useState } from "react";
 import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 import { formatDisplayDate, numberedAttendanceDates } from "../dates";
 import { formatMoney } from "../money";
-import { studentPaymentLine } from "../roster";
+import { sessionCount, studentPaymentLine } from "../roster";
 import { strings } from "../strings";
 import { Student, StudentInput, TuitionPayment } from "../types";
 
@@ -63,7 +63,9 @@ export function StudentForm({
         <Text style={styles.label}>{strings.phone}</Text>
         <TextInput value={phone} onChangeText={setPhone} style={styles.input} />
         <Text style={styles.label}>{strings.sessions}</Text>
-        <Text style={styles.readonly}>{attendanceDates.length}</Text>
+        <Text style={styles.readonly}>
+          {initial ? sessionCount({ ...initial, attendanceDates, paidDates }) : attendanceDates.length}
+        </Text>
       </View>
       <View style={styles.card}>
         <Text style={styles.label}>{strings.attendanceDates}</Text>

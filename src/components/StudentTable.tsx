@@ -45,6 +45,7 @@ function StudentName({
 function tuitionStatusLabel(student: Student): string {
   const status = tuitionStatus(student);
   if (status === "paid") return strings.paid;
+  if (status === "prepaid") return strings.prepaid;
   if (status === "partial") return strings.partialPaid;
   return strings.unpaid;
 }
@@ -52,6 +53,7 @@ function tuitionStatusLabel(student: Student): string {
 function tuitionStatusStyle(student: Student) {
   const status = tuitionStatus(student);
   if (status === "paid") return styles.paidText;
+  if (status === "prepaid") return styles.prepaidText;
   if (status === "partial") return styles.partialText;
   return styles.unpaidText;
 }
@@ -218,6 +220,7 @@ const styles = StyleSheet.create({
   attendanceHeader: { width: 130, flexDirection: "row", alignItems: "center", gap: 6 },
   paid: { width: 96 },
   paidText: { color: "#ff3b30", fontWeight: "600" },
+  prepaidText: { color: "#ff9500", fontWeight: "600" },
   partialText: { color: "#af52de", fontWeight: "600", opacity: 1 },
   unpaidText: { color: "#007aff", fontWeight: "600", opacity: 0.45 },
   edit: { width: 56 },

@@ -6,6 +6,7 @@ export type Student = {
   feePerSession: number;
   attendanceDates: string[];
   paidDates: string[];
+  prepaidSessions: number;
 };
 
 export type TuitionPaymentKind = "month" | "session";

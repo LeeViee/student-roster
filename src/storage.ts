@@ -38,7 +38,11 @@ function isStudent(value: unknown): value is Student {
     student.attendanceDates.every((date) => typeof date === "string") &&
     (student.paidDates === undefined ||
       (Array.isArray(student.paidDates) &&
-        student.paidDates.every((date) => typeof date === "string")))
+        student.paidDates.every((date) => typeof date === "string"))) &&
+    (student.prepaidSessions === undefined ||
+      (typeof student.prepaidSessions === "number" &&
+        Number.isInteger(student.prepaidSessions) &&
+        student.prepaidSessions >= 0))
   );
 }
 
@@ -89,7 +93,13 @@ function normalizeStudent(student: Student): Student {
   const paidDates = Array.isArray(student.paidDates)
     ? student.paidDates.filter((date) => student.attendanceDates.includes(date))
     : [];
-  return { ...student, paidDates };
+  const prepaidSessions =
+    typeof student.prepaidSessions === "number" &&
+    Number.isInteger(student.prepaidSessions) &&
+    student.prepaidSessions > 0
+      ? student.prepaidSessions
+      : 0;
+  return { ...student, paidDates, prepaidSessions };
 }
 
 function withInferredMonth(payment: TuitionPayment, students: Student[]): TuitionPayment {

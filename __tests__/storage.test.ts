@@ -132,6 +132,7 @@ describe("storage", () => {
               feePerSession: 50000,
               attendanceDates: ["2026-12-22"],
               paidDates: [],
+              prepaidSessions: 0,
             },
           ],
         },

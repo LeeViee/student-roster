@@ -46,6 +46,7 @@ export const strings = {
   paid: "Đã thu",
   partialPaid: "Thu 1 phần",
   unpaid: "Chưa thu",
+  prepaid: "Thu trước",
   collectTuition: "Thu",
   unpaidWarning: "Còn học sinh chưa đóng tiền",
   collectedDate: "Ngày thu",

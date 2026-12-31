@@ -400,7 +400,7 @@ describe("roster", () => {
       teachingSessions: 2,
       attendanceSessions: 3,
       tuition: 0,
-      hasUnpaidStudents: false,
+      hasUnpaidStudents: true,
     });
   });
 
@@ -493,17 +493,37 @@ describe("roster", () => {
     });
   });
 
-  test("rejects a course payment when unpaid sessions are not enough", () => {
+  test("allows paying more sessions than the student has attended", () => {
     const data = setupStudent();
     const tabId = data.tabs[0].id;
     const studentId = data.tabs[0].students[0].id;
-    const marked = addAttendanceDate(data, tabId, studentId, "2026-12-02");
-    if (!marked.ok) throw new Error("attendance setup failed");
+    let next = data;
+    for (let day = 1; day <= 10; day += 1) {
+      const marked = addAttendanceDate(
+        next,
+        tabId,
+        studentId,
+        `2026-12-${String(day).padStart(2, "0")}`
+      );
+      if (!marked.ok) throw new Error("attendance setup failed");
+      next = marked.value;
+    }
 
-    expect(payTuitionByCourse(marked.value, tabId, studentId, 10, 50000, "2026-12-22")).toEqual({
-      ok: false,
-      error: "Chưa đủ số buổi",
-    });
+    const paid = payTuitionByCourse(next, tabId, studentId, 12, 60000, "2026-12-22");
+    expect(paid.ok).toBe(true);
+    if (!paid.ok) return;
+    const student = paid.value.tabs[0].students[0];
+    expect(student.paidDates).toHaveLength(10);
+    expect(student.prepaidSessions).toBe(2);
+    expect(sessionCount(student)).toBe(-2);
+    expect(tuitionStatus(student)).toBe("prepaid");
+
+    const later = addAttendanceDate(paid.value, tabId, studentId, "2026-12-11");
+    expect(later.ok).toBe(true);
+    if (!later.ok) return;
+    expect(later.value.tabs[0].students[0].paidDates).toContain("2026-12-11");
+    expect(later.value.tabs[0].students[0].prepaidSessions).toBe(1);
+    expect(sessionCount(later.value.tabs[0].students[0])).toBe(-1);
   });
 
   test("marks the next unpaid sessions from the start of the course", () => {
@@ -521,6 +541,7 @@ describe("roster", () => {
     expect(first.ok).toBe(true);
     if (!first.ok) return;
     expect(first.value.tabs[0].students[0].paidDates).toEqual(["2026-12-01", "2026-12-02"]);
+    expect(sessionCount(first.value.tabs[0].students[0])).toBe(1);
     expect(isTuitionPaid(first.value.tabs[0].students[0])).toBe(false);
     expect(tuitionStatus(first.value.tabs[0].students[0])).toBe("partial");
     expect(first.value.tabs[0].payments[0]).toEqual(
@@ -535,6 +556,7 @@ describe("roster", () => {
       "2026-12-02",
       "2026-12-03",
     ]);
+    expect(sessionCount(second.value.tabs[0].students[0])).toBe(0);
     expect(isTuitionPaid(second.value.tabs[0].students[0])).toBe(true);
     expect(tuitionStatus(second.value.tabs[0].students[0])).toBe("paid");
     expect(tuitionStatus(next.tabs[0].students[0])).toBe("unpaid");
@@ -588,7 +610,7 @@ describe("roster", () => {
       teachingSessions: 1,
       attendanceSessions: 2,
       tuition: 0,
-      hasUnpaidStudents: false,
+      hasUnpaidStudents: true,
     });
 
     const paid = payTuitionByMonth(
@@ -612,7 +634,7 @@ describe("roster", () => {
         paidDates: [],
       })),
     };
-    expect(classSummary(unpaidAgain).hasUnpaidStudents).toBe(false);
+    expect(classSummary(unpaidAgain).hasUnpaidStudents).toBe(true);
 
     const extraDay = addAttendanceDate(
       bothMarked.value,

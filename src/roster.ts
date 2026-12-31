@@ -126,6 +126,7 @@ export function duplicateTab(
       id: createId(),
       attendanceDates: [],
       paidDates: [],
+      prepaidSessions: 0,
     })),
   };
   return {
@@ -150,6 +151,7 @@ export function addStudent(
     ...validated.value,
     attendanceDates: [],
     paidDates: [],
+    prepaidSessions: 0,
   };
   return {
     ok: true,
@@ -219,11 +221,9 @@ export function addAttendanceDate(
   if (student.attendanceDates.includes(validated.value)) {
     return { ok: false, error: "Ngày điểm danh đã tồn tại" };
   }
-  return replaceStudent(data, tabId, studentId, (current) => ({
-    ...current,
-    attendanceDates: [...current.attendanceDates, validated.value].sort(),
-    paidDates: current.paidDates ?? [],
-  }));
+  return replaceStudent(data, tabId, studentId, (current) =>
+    withAddedAttendance(current, validated.value)
+  );
 }
 
 export function deleteAttendanceDate(
@@ -232,11 +232,9 @@ export function deleteAttendanceDate(
   studentId: string,
   isoDate: string
 ): Result<AppData> {
-  return replaceStudent(data, tabId, studentId, (student) => ({
-    ...student,
-    attendanceDates: student.attendanceDates.filter((date) => date !== isoDate),
-    paidDates: (student.paidDates ?? []).filter((date) => date !== isoDate),
-  }));
+  return replaceStudent(data, tabId, studentId, (student) =>
+    withRemovedAttendance(student, isoDate)
+  );
 }
 
 export function toggleTodayAttendance(
@@ -275,17 +273,13 @@ export function toggleTodayAttendanceForClass(
         item.id === tabId
           ? {
               ...item,
-              students: item.students.map((student) => ({
-                ...student,
-                attendanceDates: allPresent
-                  ? student.attendanceDates.filter((date) => date !== validated.value)
+              students: item.students.map((student) =>
+                allPresent
+                  ? withRemovedAttendance(student, validated.value)
                   : student.attendanceDates.includes(validated.value)
-                    ? student.attendanceDates
-                    : [...student.attendanceDates, validated.value].sort(),
-                paidDates: allPresent
-                  ? (student.paidDates ?? []).filter((date) => date !== validated.value)
-                  : student.paidDates ?? [],
-              })),
+                    ? student
+                    : withAddedAttendance(student, validated.value)
+              ),
             }
           : item
       )
@@ -332,18 +326,18 @@ export function setClassAttendanceDates(
                 const kept = student.attendanceDates.filter(
                   (date) => uniqueDates.includes(date) || !previouslyFull.includes(date)
                 );
-                const next = [...kept];
-                for (const date of uniqueDates) {
-                  if (!next.includes(date)) next.push(date);
+                let nextStudent = student;
+                for (const date of student.attendanceDates) {
+                  if (!kept.includes(date)) {
+                    nextStudent = withRemovedAttendance(nextStudent, date);
+                  }
                 }
-                const attendanceDates = next.sort();
-                return {
-                  ...student,
-                  attendanceDates,
-                  paidDates: (student.paidDates ?? []).filter((date) =>
-                    attendanceDates.includes(date)
-                  ),
-                };
+                for (const date of uniqueDates) {
+                  if (!nextStudent.attendanceDates.includes(date)) {
+                    nextStudent = withAddedAttendance(nextStudent, date);
+                  }
+                }
+                return nextStudent;
               }),
             }
           : item
@@ -356,8 +350,14 @@ export function studentsWithStt(students: Student[]): (Student & { stt: number }
   return students.map((student, index) => ({ ...student, stt: index + 1 }));
 }
 
+export function prepaidSessionsOf(student: Student): number {
+  return typeof student.prepaidSessions === "number" && student.prepaidSessions > 0
+    ? student.prepaidSessions
+    : 0;
+}
+
 export function sessionCount(student: Student): number {
-  return student.attendanceDates.length;
+  return unpaidAttendanceDates(student).length - prepaidSessionsOf(student);
 }
 
 export function tuitionAmount(student: Student): number {
@@ -388,18 +388,54 @@ export function isTuitionPaid(student: Student): boolean {
   );
 }
 
-export function tuitionStatus(student: Student): "paid" | "partial" | "unpaid" {
+export function tuitionStatus(student: Student): "paid" | "partial" | "unpaid" | "prepaid" {
+  if (prepaidSessionsOf(student) > 0) return "prepaid";
   if (isTuitionPaid(student)) return "paid";
   const paidCount = student.attendanceDates.filter((date) => isDatePaid(student, date)).length;
   if (paidCount > 0) return "partial";
   return "unpaid";
 }
 
-function withPaidDates(student: Student, paidDates: string[]): Student {
+function withAddedAttendance(student: Student, isoDate: string): Student {
+  const prepaid = prepaidSessionsOf(student);
+  const attendanceDates = [...student.attendanceDates, isoDate].sort();
+  if (prepaid > 0) {
+    return {
+      ...student,
+      attendanceDates,
+      paidDates: [...paidDatesOf(student), isoDate].sort(),
+      prepaidSessions: prepaid - 1,
+    };
+  }
+  return {
+    ...student,
+    attendanceDates,
+    paidDates: paidDatesOf(student),
+    prepaidSessions: prepaid,
+  };
+}
+
+function withRemovedAttendance(student: Student, isoDate: string): Student {
+  if (!student.attendanceDates.includes(isoDate)) return student;
+  const wasPaid = isDatePaid(student, isoDate);
+  return {
+    ...student,
+    attendanceDates: student.attendanceDates.filter((date) => date !== isoDate),
+    paidDates: paidDatesOf(student).filter((date) => date !== isoDate),
+    prepaidSessions: prepaidSessionsOf(student) + (wasPaid ? 1 : 0),
+  };
+}
+
+function withPaidDates(
+  student: Student,
+  paidDates: string[],
+  prepaidSessions = prepaidSessionsOf(student)
+): Student {
   const allowed = new Set(student.attendanceDates);
   return {
     ...student,
     paidDates: [...new Set(paidDates.filter((date) => allowed.has(date)))].sort(),
+    prepaidSessions,
   };
 }
 
@@ -421,10 +457,11 @@ function withPayment(
   kind: TuitionPaymentKind,
   amount: number,
   collectedOn: string,
-  detail: { yearMonth?: string; sessionCount?: number }
+  detail: { yearMonth?: string; sessionCount?: number },
+  prepaidSessions?: number
 ): Result<AppData> {
   const paid = replaceStudent(data, tabId, studentId, (current) =>
-    withPaidDates(current, paidDates)
+    withPaidDates(current, paidDates, prepaidSessions ?? prepaidSessionsOf(current))
   );
   if (!paid.ok) return paid;
   return {
@@ -509,18 +546,17 @@ export function payTuitionByCourse(
     return { ok: false, error: "Số buổi không hợp lệ" };
   }
   const unpaid = unpaidAttendanceDates(student);
-  if (unpaid.length < sessionCount) {
-    return { ok: false, error: "Chưa đủ số buổi" };
-  }
+  const covered = Math.min(unpaid.length, sessionCount);
   return withPayment(
     data,
     tabId,
     studentId,
-    [...paidDatesOf(student), ...unpaid.slice(0, sessionCount)],
+    [...paidDatesOf(student), ...unpaid.slice(0, covered)],
     "session",
     payment.value.amount,
     payment.value.collectedOn,
-    { sessionCount }
+    { sessionCount },
+    prepaidSessionsOf(student) + (sessionCount - covered)
   );
 }
 
@@ -585,9 +621,7 @@ export function classSummary(tab: Tab): {
     teachingSessions: teachingDates.size,
     attendanceSessions,
     tuition: (tab.payments ?? []).reduce((total, payment) => total + payment.amount, 0),
-    hasUnpaidStudents:
-      tab.students.some((student) => tuitionStatus(student) !== "unpaid") &&
-      tab.students.some((student) => tuitionStatus(student) !== "paid"),
+    hasUnpaidStudents: tab.students.some((student) => sessionCount(student) > 0),
   };
 }
 
